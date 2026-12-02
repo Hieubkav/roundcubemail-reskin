@@ -142,7 +142,7 @@ class SatekConversationMessageRenderer
             return [];
         }
 
-        $clientMimes = rcmail_action::supported_mimetypes();
+        $clientMimes = rcmail_action_mail_index::supported_mimetypes();
         $out = [];
 
         foreach ($message->attachments as $attach) {

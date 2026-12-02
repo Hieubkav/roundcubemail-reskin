@@ -106,9 +106,13 @@ class satek_conversation_view extends rcube_plugin
             if ($newestId !== '' && $newestId !== $currentId) {
                 foreach ($conv['messages'] as $m) {
                     if ($m['id'] === $newestId) {
-                        $rendered = $renderer->render($m['mbox'], $m['uid'], false);
-                        if (!empty($rendered['ok'])) {
-                            $preloaded[$newestId] = $rendered;
+                        try {
+                            $rendered = $renderer->render($m['mbox'], $m['uid'], false);
+                            if (!empty($rendered['ok'])) {
+                                $preloaded[$newestId] = $rendered;
+                            }
+                        } catch (\Throwable $e) {
+                            rcube::raise_error(['code' => 500, 'type' => 'php', 'message' => 'satek_conversation_view preload failed: ' . $e->getMessage()], true, false);
                         }
                         break;
                     }
@@ -118,9 +122,13 @@ class satek_conversation_view extends rcube_plugin
             // Always include header_detail for currently focused message so "to me" / Details works cleanly
             foreach ($conv['messages'] as $m) {
                 if ($m['id'] === $currentId) {
-                    $renderedCur = $renderer->render($m['mbox'], $m['uid'], !empty($_GET['_safe']));
-                    if (!empty($renderedCur['ok'])) {
-                        $preloaded[$currentId] = $renderedCur;
+                    try {
+                        $renderedCur = $renderer->render($m['mbox'], $m['uid'], !empty($_GET['_safe']));
+                        if (!empty($renderedCur['ok'])) {
+                            $preloaded[$currentId] = $renderedCur;
+                        }
+                    } catch (\Throwable $e) {
+                        rcube::raise_error(['code' => 500, 'type' => 'php', 'message' => 'satek_conversation_view preload current failed: ' . $e->getMessage()], true, false);
                     }
                     break;
                 }
