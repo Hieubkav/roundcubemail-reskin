@@ -941,12 +941,65 @@
             });
         }
 
+        function stripHtmlTags(html) {
+            var tmp = document.createElement('div');
+            tmp.innerHTML = String(html || '');
+            return (tmp.textContent || tmp.innerText || '').trim();
+        }
+
+        function getInlineEditor() {
+            if (window.tinymce && typeof window.tinymce.get === 'function') {
+                return window.tinymce.get('satek-comp-body') || null;
+            }
+            return null;
+        }
+
+        function syncInlineEditorDarkMode(ed) {
+            try {
+                var edDoc = ed && typeof ed.getDoc === 'function' ? ed.getDoc() : null;
+                if (edDoc && edDoc.documentElement) {
+                    edDoc.documentElement.classList.toggle('dark-mode', dark);
+                }
+            } catch (err) { /* ignore */ }
+        }
+
+        function syncInlineEditorToState(c) {
+            if (!c) {
+                return;
+            }
+            var ed = getInlineEditor();
+            if (ed) {
+                try {
+                    c.bodyHtml = ed.getContent();
+                    c.body = ed.getContent({ format: 'text' });
+                } catch (err) { /* ignore */ }
+            }
+            updateComposerDirty(c);
+        }
+
+        function destroyInlineEditor() {
+            var ed = getInlineEditor();
+            if (ed) {
+                syncInlineEditorToState(state.inlineComposer);
+                try {
+                    ed.remove();
+                } catch (err) {
+                    try {
+                        window.tinymce.remove('#satek-comp-body');
+                    } catch (e2) { /* ignore */ }
+                }
+            }
+        }
+
         function updateComposerDirty(c) {
             if (!c) {
                 return;
             }
+            var plain = c.body ? c.body.trim() : '';
+            var htmlNonEmpty = c.bodyHtml && (stripHtmlTags(c.bodyHtml) !== '' || /<(img|table|hr)\b/i.test(c.bodyHtml));
             c.dirty = Boolean(
-                (c.body && c.body.trim() !== '')
+                plain !== ''
+                || htmlNonEmpty
                 || (c.attachments && c.attachments.length > 0 && c.hasUserUploadedFiles)
                 || (c.mode === 'forward' && c.to && c.to.trim() !== '')
             );
@@ -1003,6 +1056,13 @@
                 showSubject: (mode === 'forward'),
                 subject: '',
                 body: '',
+                bodyHtml: '',
+                isHtml: Boolean(window.tinymce && window.rcmail && window.rcmail.env && window.rcmail.env.editor_config),
+                showRichToolbar: true,
+                includeSig: true,
+                sigIdentityId: '',
+                sigMenuOpen: false,
+                pendingFocusTarget: null,
                 quoteHtml: '',
                 hasQuote: false,
                 includeQuote: true,
@@ -1046,6 +1106,9 @@
                 c.refSender = res.ref_sender || c.refSender;
                 c.identities = Array.isArray(res.identities) ? res.identities : [];
                 c.from = res.selected_identity_id || (c.identities[0] ? c.identities[0].id : '');
+                c.sigIdentityId = c.from;
+                c.includeSig = Boolean(resolveComposerSignatureHtml(c));
+                c.isHtml = Boolean(window.tinymce && window.rcmail && window.rcmail.env && window.rcmail.env.editor_config);
                 c.presets = res.presets || {};
                 c.to = res.to || '';
                 c.cc = res.cc || '';
@@ -1076,13 +1139,26 @@
         }
 
         function focusComposerTarget(target) {
+            if (state.inlineComposer) {
+                state.inlineComposer.pendingFocusTarget = target;
+            }
             setTimeout(function () {
-                var sel = target === 'to' ? '.satek-cv-comp-to' : '.satek-cv-comp-textarea';
+                if (target === 'body') {
+                    var ed = getInlineEditor();
+                    if (ed && ed.initialized) {
+                        if (state.inlineComposer) {
+                            state.inlineComposer.pendingFocusTarget = null;
+                        }
+                        try { ed.focus(); } catch (err) { /* ignore */ }
+                        return;
+                    }
+                }
+                var sel = target === 'to' ? '.satek-cv-comp-to' : (target === 'cc' ? '.satek-cv-comp-cc' : '.satek-cv-comp-textarea');
                 var el = composerSlot.querySelector(sel);
                 if (el) {
                     el.focus();
                 }
-            }, 30);
+            }, 35);
         }
 
         function focusComposerBody() {
@@ -1142,7 +1218,277 @@
             return c.identities[0];
         }
 
+        function findIdentityById(c, iid) {
+            if (!c || !c.identities || !iid) {
+                return null;
+            }
+            for (var i = 0; i < c.identities.length; i++) {
+                if (String(c.identities[i].id) === String(iid)) {
+                    return c.identities[i];
+                }
+            }
+            return null;
+        }
+
+        function resolveComposerSignatureHtml(c) {
+            if (!c || !c.includeSig) {
+                return '';
+            }
+            var targetId = c.sigIdentityId || c.from;
+            var picked = findIdentityById(c, targetId) || getSelectedIdentity(c);
+            if (!picked) {
+                return '';
+            }
+            if (c.sigIdentityId && String(c.sigIdentityId) !== String(c.from)) {
+                return picked.manual_signature_html || picked.signature_html || '';
+            }
+            if (c.sigManualChosen) {
+                return picked.manual_signature_html || picked.signature_html || '';
+            }
+            return picked.signature_html || '';
+        }
+
+        function buildSigMenuInnerHtml(c) {
+            var activeId = String(c.sigIdentityId || c.from || '');
+            var itemsHtml = '';
+            (c.identities || []).forEach(function (it) {
+                var sigContent = it.manual_signature_html || it.signature_html || '';
+                if (!sigContent) {
+                    return;
+                }
+                var isSelected = c.includeSig && String(it.id) === activeId;
+                itemsHtml += '<button type="button" class="satek-cv-sig-item' + (isSelected ? ' is-selected' : '') + '" data-sig-action="pick" data-sig-id="' + escapeHtml(it.id) + '">'
+                    + '<span class="satek-cv-sig-check">' + (isSelected ? '✓' : '') + '</span>'
+                    + '<span class="satek-cv-sig-label">' + escapeHtml(it.label || it.email || it.id) + '</span>'
+                    + '</button>';
+            });
+            itemsHtml += '<button type="button" class="satek-cv-sig-item is-none' + (!c.includeSig ? ' is-selected' : '') + '" data-sig-action="none">'
+                + '<span class="satek-cv-sig-check">' + (!c.includeSig ? '✓' : '') + '</span>'
+                + '<span class="satek-cv-sig-label">' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '</span>'
+                + '</button>';
+
+            var manageHtml = '';
+            if (data.sig_modal_url && data.sig_quick_enabled) {
+                manageHtml = '<div class="satek-cv-sig-sep"></div>'
+                    + '<button type="button" class="satek-cv-sig-item is-manage" data-sig-action="manage">'
+                    + '<span class="satek-cv-sig-manage-ico" aria-hidden="true"></span>'
+                    + '<span class="satek-cv-sig-label">' + escapeHtml(getLabel('manage_sig') || 'Configure & edit signature') + '</span>'
+                    + '</button>';
+            }
+
+            return '<div class="satek-cv-sig-head">' + escapeHtml(getLabel('insertsig_section') || 'Insert signature') + '</div>'
+                + itemsHtml
+                + manageHtml;
+        }
+
+        function refreshSignatureUiInPlace(c) {
+            if (!c) {
+                return;
+            }
+            var sigSlot = composerSlot.querySelector('.satek-cv-comp-sig-slot');
+            if (sigSlot) {
+                var sHtml = resolveComposerSignatureHtml(c);
+                sigSlot.innerHTML = sHtml
+                    ? '<div class="satek-cv-comp-sig">' + sHtml + '<button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
+                    : '';
+            }
+            var sigBtn = composerSlot.querySelector('.satek-cv-comp-sig-btn');
+            if (sigBtn) {
+                sigBtn.classList.toggle('is-active', Boolean(c.includeSig && resolveComposerSignatureHtml(c)));
+                sigBtn.setAttribute('aria-expanded', c.sigMenuOpen ? 'true' : 'false');
+            }
+            var sigMenu = composerSlot.querySelector('.satek-cv-sig-menu');
+            if (sigMenu) {
+                sigMenu.innerHTML = buildSigMenuInnerHtml(c);
+                sigMenu.hidden = !c.sigMenuOpen;
+            }
+        }
+
+        function openInlineSignatureModal(c) {
+            if (!data.sig_modal_url) {
+                return;
+            }
+            var targetRc = getParentRc() || window.rcmail;
+            if (!targetRc || typeof targetRc.simple_dialog !== 'function') {
+                window.open(data.sig_modal_url, '_blank');
+                return;
+            }
+            var targetWin = targetRc === window.parent ? window.parent : window;
+            var prevSync = targetWin.satekSignatureSync;
+            var activeDialog = null;
+
+            targetWin.satekSignatureSync = function (sigData, insertNow) {
+                if (typeof prevSync === 'function') {
+                    try { prevSync(sigData, insertNow); } catch (e) { /* ignore */ }
+                }
+                if (!sigData) {
+                    return;
+                }
+                var curComp = state.inlineComposer;
+                var sigMap = sigData.signatures || {};
+                if (curComp && Array.isArray(curComp.identities)) {
+                    (sigData.identities || []).forEach(function (updated) {
+                        var match = findIdentityById(curComp, updated.id);
+                        var mapped = sigMap[String(updated.id)];
+                        var nextHtml = mapped && mapped.html ? mapped.html : '';
+                        if (match) {
+                            match.signature_html = nextHtml;
+                            match.manual_signature_html = nextHtml;
+                            match.label = updated.label || match.label;
+                        }
+                    });
+                    if (insertNow && sigData.iid) {
+                        curComp.includeSig = true;
+                        curComp.sigManualChosen = true;
+                        curComp.sigIdentityId = String(sigData.iid);
+                    }
+                    refreshSignatureUiInPlace(curComp);
+                }
+                if (insertNow && activeDialog && typeof activeDialog.dialog === 'function') {
+                    try { activeDialog.dialog('close'); } catch (e) { /* ignore */ }
+                }
+            };
+
+            var iidParam = encodeURIComponent(c.sigIdentityId || c.from || '');
+            var sep = data.sig_modal_url.indexOf('?') > -1 ? '&' : '?';
+            var src = data.sig_modal_url + sep + '_compose=1' + (iidParam ? '&_iid=' + iidParam : '');
+            var frameEl = document.createElement('iframe');
+            frameEl.id = 'satek-sig-inline-frame';
+            frameEl.className = 'iframe';
+            frameEl.src = src;
+            frameEl.title = getLabel('signature_btn') || 'Signature';
+            frameEl.style.width = '100%';
+            frameEl.style.height = '100%';
+            frameEl.style.border = '0';
+
+            activeDialog = targetRc.simple_dialog(frameEl, getLabel('manage_sig') || 'Signature settings', null, {
+                cancel_button: false,
+                height: 585,
+                width: 580
+            });
+        }
+
+        function buildTinyFontFormats(cfg) {
+            var out = ['Be Vietnam Pro=be vietnam pro,system-ui,-apple-system,segoe ui,roboto,arial,sans-serif'];
+            var map = (cfg && cfg.font_formats && typeof cfg.font_formats === 'object') ? cfg.font_formats : {};
+            Object.keys(map).forEach(function (k) {
+                if (k.toLowerCase() === 'be vietnam pro') {
+                    return;
+                }
+                var val = String(map[k] || '').replace(/"/g, '').toLowerCase();
+                if (val) {
+                    out.push(k + '=' + val);
+                }
+            });
+            return out.join('; ');
+        }
+
+        function mountInlineTinyMce(taEl, c) {
+            if (!c || !c.isHtml || !taEl || !window.tinymce || typeof window.tinymce.init !== 'function') {
+                return false;
+            }
+            var rcEnv = (window.rcmail && window.rcmail.env) ? window.rcmail.env : {};
+            var cfg = rcEnv.editor_config || {};
+            var assetsPath = function (p) {
+                return (window.rcmail && typeof window.rcmail.assets_path === 'function') ? window.rcmail.assets_path(p) : p;
+            };
+            var sizes = (Array.isArray(cfg.fontsize_formats) && cfg.fontsize_formats.length)
+                ? cfg.fontsize_formats.join(' ')
+                : '8pt 9pt 10pt 11pt 12pt 14pt 18pt 24pt 36pt';
+            var contentStyle = (cfg.content_style || '')
+                + ' body{margin:10px 14px;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.6;}'
+                + ' html.dark-mode,html.dark-mode body{background:#1e1a16;color:#e5ebf0;}'
+                + ' .mce-content-body[data-mce-placeholder]:not(.mce-visualblocks)::before{color:#9aa5b1;font-style:normal;left:14px;}';
+
+            var syncTimer = null;
+            var syncEditorHeight = function (ed) {
+                try {
+                    var bodyEl = ed.getBody();
+                    var toxContainer = ed.getContainer();
+                    if (!bodyEl || !toxContainer) {
+                        return;
+                    }
+                    var headerEl = toxContainer.querySelector('.tox-editor-header');
+                    var headerH = (headerEl && headerEl.offsetParent !== null) ? headerEl.offsetHeight : 0;
+                    var contentH = Math.max(115, Math.min(300, (bodyEl.scrollHeight || 115) + 18));
+                    toxContainer.style.height = (headerH + contentH + 2) + 'px';
+                } catch (err) { /* ignore */ }
+            };
+
+            window.tinymce.init({
+                selector: '#satek-comp-body',
+                theme: 'silver',
+                language: cfg.lang || 'vi',
+                cache_suffix: 's=5080200',
+                menubar: false,
+                statusbar: false,
+                branding: false,
+                toolbar_drawer: 'sliding',
+                toolbar_mode: 'sliding',
+                toolbar: 'bold italic underline strikethrough | fontselect fontsizeselect | forecolor backcolor | bullist numlist | alignleft aligncenter alignright | blockquote link unlink | removeformat undo redo',
+                plugins: 'autolink directionality link lists nonbreaking paste tabfocus',
+                font_formats: buildTinyFontFormats(cfg),
+                fontsize_formats: sizes,
+                extended_valid_elements: 'font[face|size|color|style],span[id|class|align|style]',
+                valid_children: '+body[style],+blockquote[style],+div[style]',
+                relative_urls: false,
+                remove_script_host: false,
+                convert_urls: false,
+                paste_data_images: true,
+                paste_webkit_styles: 'color font-size font-family font-weight background-color',
+                browser_spellcheck: true,
+                contextmenu: 'spellchecker',
+                content_css: cfg.content_css ? assetsPath(cfg.content_css) : undefined,
+                content_style: contentStyle,
+                height: 170,
+                setup: function (ed) {
+                    ed.on('init', function () {
+                        if (state.inlineComposer !== c || !document.body.contains(ed.targetElm)) {
+                            try { ed.remove(); } catch (err) { /* ignore */ }
+                            return;
+                        }
+                        syncInlineEditorDarkMode(ed);
+                        if (c.bodyHtml) {
+                            ed.setContent(c.bodyHtml);
+                        } else if (c.body) {
+                            var linesHtml = c.body.split(/\r?\n/).map(function (ln) {
+                                return '<p>' + (ln ? escapeHtml(ln) : '<br>') + '</p>';
+                            }).join('');
+                            ed.setContent(linesHtml);
+                        }
+                        syncEditorHeight(ed);
+                        if (c.pendingFocusTarget === 'body') {
+                            c.pendingFocusTarget = null;
+                            try { ed.focus(); } catch (err) { /* ignore */ }
+                        }
+                    });
+                    ed.on('keydown', function (ev) {
+                        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+                            ev.preventDefault();
+                            if (ev.isComposing || ev.keyCode === 229 || c.sending || c.uploading) {
+                                return;
+                            }
+                            syncInlineEditorToState(c);
+                            submitInlineComposer();
+                        }
+                    });
+                    ed.on('input change keyup SetContent NodeChange', function () {
+                        if (syncTimer) {
+                            clearTimeout(syncTimer);
+                        }
+                        syncTimer = setTimeout(function () {
+                            syncInlineEditorToState(c);
+                            c.error = null;
+                            syncEditorHeight(ed);
+                        }, 40);
+                    });
+                }
+            });
+            return true;
+        }
+
         function renderComposer(scrollIntoView) {
+            destroyInlineEditor();
             composerPreviewIframe = null;
             var c = state.inlineComposer;
             if (!c) {
@@ -1237,10 +1583,12 @@
                     + '</div>';
             }
 
-            var sigPreview = '';
-            if (ident && ident.signature_html) {
-                sigPreview = '<div class="satek-cv-comp-sig">' + ident.signature_html + '</div>';
-            }
+            var activeSigHtml = resolveComposerSignatureHtml(c);
+            var sigPreview = '<div class="satek-cv-comp-sig-slot">'
+                + (activeSigHtml
+                    ? '<div class="satek-cv-comp-sig">' + activeSigHtml + '<button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
+                    : '')
+                + '</div>';
 
             var quoteCtrlHtml = '';
             if (c.hasQuote) {
@@ -1255,7 +1603,21 @@
                 ? '<div class="satek-cv-comp-error" role="alert" id="satek-comp-err">' + escapeHtml(c.error) + '</div>'
                 : '';
 
-            composerSlot.innerHTML = '<section class="satek-cv-composer" aria-label="' + escapeHtml(getLabel(modeLabelKey)) + '">'
+            var richToggleBtnHtml = c.isHtml
+                ? '<button type="button" class="satek-cv-comp-tool satek-cv-comp-rich-toggle' + (c.showRichToolbar ? ' is-active' : '') + '" data-comp-action="toggle-rich-toolbar" title="' + escapeHtml(getLabel('rich_toggle') || 'Formatting') + '" aria-label="' + escapeHtml(getLabel('rich_toggle') || 'Formatting') + '" aria-pressed="' + (c.showRichToolbar ? 'true' : 'false') + '">Aa</button>'
+                : '';
+
+            var sigBtnActive = Boolean(c.includeSig && activeSigHtml);
+            var sigPickerHtml = '<div class="satek-cv-sig-wrap">'
+                + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-sig-btn' + (sigBtnActive ? ' is-active' : '') + '" data-comp-action="toggle-sig-menu"' + (c.sending ? ' disabled' : '') + ' title="' + escapeHtml(getLabel('signature_btn') || 'Signature') + '" aria-label="' + escapeHtml(getLabel('signature_btn') || 'Signature') + '" aria-haspopup="true" aria-expanded="' + (c.sigMenuOpen ? 'true' : 'false') + '"></button>'
+                + '<div class="satek-cv-sig-menu" role="menu"' + (c.sigMenuOpen ? '' : ' hidden') + '>' + buildSigMenuInnerHtml(c) + '</div>'
+                + '</div>';
+
+            var composerCls = 'satek-cv-composer'
+                + (c.isHtml ? ' has-rich-editor' : '')
+                + (!c.showRichToolbar ? ' is-toolbar-hidden' : '');
+
+            composerSlot.innerHTML = '<section class="' + composerCls + '" aria-label="' + escapeHtml(getLabel(modeLabelKey)) + '">'
                 + '<form class="satek-cv-comp-form" novalidate>'
                 + '<div class="satek-cv-comp-topbar">'
                 + '<div class="satek-cv-comp-modes">'
@@ -1295,7 +1657,9 @@
                 + escapeHtml(c.sending ? getLabel('sending_btn') : getLabel('send_btn'))
                 + '</button>'
                 + '<input type="file" class="satek-cv-comp-file-input" multiple hidden>'
+                + richToggleBtnHtml
                 + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-attach" data-comp-action="pick-file"' + (c.sending ? ' disabled' : '') + ' title="' + escapeHtml(getLabel('attach_btn')) + '" aria-label="' + escapeHtml(getLabel('attach_btn')) + '"></button>'
+                + sigPickerHtml
                 + (c.uploading ? '<span class="satek-cv-comp-uploading"><span class="satek-cv-spinner"></span></span>' : '')
                 + '</div>'
                 + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-discard" data-comp-action="discard"' + (c.sending ? ' disabled' : '') + ' title="' + escapeHtml(getLabel('discard_btn')) + '" aria-label="' + escapeHtml(getLabel('discard_btn')) + '"></button>'
@@ -1313,7 +1677,9 @@
             var fileInput = composerSlot.querySelector('.satek-cv-comp-file-input');
             var incQuoteEl = composerSlot.querySelector('.satek-cv-comp-inc-quote');
 
-            if (taEl) {
+            var mountedRich = mountInlineTinyMce(taEl, c);
+            if (taEl && !mountedRich) {
+                c.isHtml = false;
                 taEl.value = c.body || '';
                 autoSizeTextarea(taEl);
                 taEl.addEventListener('input', function () {
@@ -1366,6 +1732,10 @@
             if (fromEl) {
                 fromEl.addEventListener('change', function () {
                     c.from = fromEl.value;
+                    if (!c.sigManualChosen) {
+                        c.sigIdentityId = c.from;
+                        c.includeSig = Boolean(resolveComposerSignatureHtml(c));
+                    }
                     renderComposer(false);
                 });
             }
@@ -1411,6 +1781,17 @@
                     } else if (cAct === 'toggle-quote-preview') {
                         c.quotePreviewOpen = !c.quotePreviewOpen;
                         renderComposer(false);
+                    } else if (cAct === 'toggle-rich-toolbar') {
+                        c.showRichToolbar = !c.showRichToolbar;
+                        var compSection = composerSlot.querySelector('.satek-cv-composer');
+                        if (compSection) {
+                            compSection.classList.toggle('is-toolbar-hidden', !c.showRichToolbar);
+                        }
+                        btn.classList.toggle('is-active', c.showRichToolbar);
+                        btn.setAttribute('aria-pressed', c.showRichToolbar ? 'true' : 'false');
+                    } else if (cAct === 'toggle-sig-menu') {
+                        c.sigMenuOpen = !c.sigMenuOpen;
+                        refreshSignatureUiInPlace(c);
                     } else if (cAct === 'pick-file' && fileInput) {
                         fileInput.click();
                     } else if (cAct === 'remove-att') {
@@ -1422,6 +1803,35 @@
                     }
                 });
             });
+
+            var sigActionHost = composerSlot.querySelector('.satek-cv-composer');
+            if (sigActionHost) {
+                sigActionHost.addEventListener('click', function (ev) {
+                    var sigTarget = ev.target && ev.target.closest ? ev.target.closest('[data-sig-action]') : null;
+                    if (!sigTarget) {
+                        return;
+                    }
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    var sAct = sigTarget.getAttribute('data-sig-action');
+                    if (sAct === 'pick') {
+                        c.includeSig = true;
+                        c.sigManualChosen = true;
+                        c.sigIdentityId = sigTarget.getAttribute('data-sig-id') || c.from;
+                        c.sigMenuOpen = false;
+                        refreshSignatureUiInPlace(c);
+                    } else if (sAct === 'none') {
+                        c.includeSig = false;
+                        c.sigIdentityId = 'none';
+                        c.sigMenuOpen = false;
+                        refreshSignatureUiInPlace(c);
+                    } else if (sAct === 'manage') {
+                        c.sigMenuOpen = false;
+                        refreshSignatureUiInPlace(c);
+                        openInlineSignatureModal(c);
+                    }
+                });
+            }
 
             // Render read-only quote preview iframe when expanded inside composer
             if (c.quotePreviewOpen && c.quoteHtml) {
@@ -1524,6 +1934,7 @@
             if (!c || !c.composeId || !data.endpoints.popout_compose) {
                 return;
             }
+            syncInlineEditorToState(c);
             postRoundcubeAction(data.endpoints.popout_compose, {
                 _compose_id: c.composeId,
                 _mode: c.mode,
@@ -1532,7 +1943,10 @@
                 _cc: c.cc || '',
                 _bcc: c.bcc || '',
                 _subject: c.subject || '',
-                _body: c.body || '',
+                _body: c.isHtml ? (c.bodyHtml || '') : (c.body || ''),
+                _is_html: c.isHtml ? '1' : '0',
+                _include_sig: c.includeSig ? '1' : '0',
+                _sig_identity: c.sigIdentityId || '',
                 _include_quote: c.includeQuote ? '1' : '0'
             }).then(function (resp) {
                 return resp.json().catch(function () { return null; }).then(function (json) {
@@ -1562,9 +1976,11 @@
             if (!c) {
                 return;
             }
+            syncInlineEditorToState(c);
             if (c.dirty && !window.confirm(getLabel('discard_confirm'))) {
                 return;
             }
+            destroyInlineEditor();
             var cid = c.composeId;
             c.dirty = false;
             state.inlineComposer = null;
@@ -1580,6 +1996,7 @@
             if (!c || c.sending || c.uploading) {
                 return;
             }
+            syncInlineEditorToState(c);
             if (!c.to.trim() && !c.cc.trim() && !c.bcc.trim()) {
                 c.error = getLabel('recipient_required') || 'Recipient required';
                 c.errorField = 'to';
@@ -1601,7 +2018,10 @@
                 _cc: c.cc || '',
                 _bcc: c.bcc || '',
                 _subject: c.subject || '',
-                _body: c.body || '',
+                _body: c.isHtml ? (c.bodyHtml || '') : (c.body || ''),
+                _is_html: c.isHtml ? '1' : '0',
+                _include_sig: c.includeSig ? '1' : '0',
+                _sig_identity: c.sigIdentityId || '',
                 _include_quote: c.includeQuote ? '1' : '0'
             }).then(function (resp) {
                 return resp.json().catch(function () { return null; }).then(function (json) {
@@ -1795,9 +2215,14 @@
             if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('satek-cv-collapsed-row')) {
                 e.preventDefault();
                 e.target.click();
-            } else if (e.key === 'Escape' && state.activeMenuId) {
-                state.activeMenuId = null;
-                render();
+            } else if (e.key === 'Escape') {
+                if (state.activeMenuId) {
+                    state.activeMenuId = null;
+                    render();
+                } else if (state.inlineComposer && state.inlineComposer.sigMenuOpen) {
+                    state.inlineComposer.sigMenuOpen = false;
+                    refreshSignatureUiInPlace(state.inlineComposer);
+                }
             }
         });
 
@@ -1806,15 +2231,23 @@
                 state.activeMenuId = null;
                 render();
             }
+            if (state.inlineComposer && state.inlineComposer.sigMenuOpen && !e.target.closest('.satek-cv-sig-wrap')) {
+                state.inlineComposer.sigMenuOpen = false;
+                refreshSignatureUiInPlace(state.inlineComposer);
+            }
         });
 
-        // Live sync Dark Mode into all mounted srcdoc iframes when user clicks moon icon
+        // Live sync Dark Mode into all mounted srcdoc iframes and inline TinyMCE editor
         var syncThemeToIframes = function () {
             var nextDark = isDarkModeActive();
             if (nextDark === dark) {
                 return;
             }
             dark = nextDark;
+            var inlineEd = getInlineEditor();
+            if (inlineEd) {
+                syncInlineEditorDarkMode(inlineEd);
+            }
             var allFrames = openIframes.slice();
             if (composerPreviewIframe) {
                 allFrames.push({ iframe: composerPreviewIframe });

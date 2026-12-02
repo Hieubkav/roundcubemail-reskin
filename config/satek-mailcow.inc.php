@@ -28,3 +28,26 @@ if (!in_array('satek_signature_quick', $config['plugins'], true)) {
 if (!in_array('satek_conversation_view', $config['plugins'], true)) {
     $config['plugins'][] = 'satek_conversation_view';
 }
+
+// Put Be Vietnam Pro first in TinyMCE font dropdown and make it default HTML font.
+$satekDefaultFonts = (isset($config['available_fonts']) && is_array($config['available_fonts']))
+    ? $config['available_fonts']
+    : [
+        'Andale Mono' => '"Andale Mono",Times,monospace',
+        'Arial' => 'Arial,Helvetica,sans-serif',
+        'Arial Black' => '"Arial Black","Avant Garde",sans-serif',
+        'Book Antiqua' => '"Book Antiqua",Palatino,serif',
+        'Courier New' => '"Courier New",Courier,monospace',
+        'Georgia' => 'Georgia,Palatino,serif',
+        'Helvetica' => 'Helvetica,Arial,sans-serif',
+        'Impact' => 'Impact,Chicago,sans-serif',
+        'Tahoma' => 'Tahoma,Arial,Helvetica,sans-serif',
+        'Terminal' => 'Terminal,Monaco,monospace',
+        'Times New Roman' => '"Times New Roman",Times,serif',
+        'Trebuchet MS' => '"Trebuchet MS",Geneva,sans-serif',
+        'Verdana' => 'Verdana,Geneva,sans-serif',
+    ];
+$config['available_fonts'] = [
+    'Be Vietnam Pro' => '"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif',
+] + $satekDefaultFonts;
+$config['default_font'] = 'Be Vietnam Pro';

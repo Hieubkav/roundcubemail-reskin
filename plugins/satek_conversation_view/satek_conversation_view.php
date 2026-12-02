@@ -141,6 +141,17 @@ class satek_conversation_view extends rcube_plugin
                 return $args;
             }
 
+            // Expose Roundcube TinyMCE editor_config + assets natively inside inline composer frame
+            $defFont = rcmail_action::font_defs($this->rc->config->get('default_font'));
+            if ($defFont && !is_array($defFont) && !$this->rc->output->get_env('default_font')) {
+                $this->rc->output->set_env('default_font', $defFont);
+            }
+            $defSize = rcmail_action::fontsize_defs($this->rc->config->get('default_font_size'));
+            if ($defSize && !is_array($defSize) && !$this->rc->output->get_env('default_font_size')) {
+                $this->rc->output->set_env('default_font_size', $defSize);
+            }
+            rcmail_action::html_editor();
+
             // Pre-render the newest message if user opened an older message, so zero spinner on open
             $preloaded = [];
             $currentId = (string) ($conv['current']['id'] ?? '');
@@ -181,6 +192,8 @@ class satek_conversation_view extends rcube_plugin
             $payload = $conv + [
                 'preloaded' => $preloaded,
                 'token' => $this->rc->get_request_token(),
+                'sig_quick_enabled' => in_array('satek_signature_quick', (array) $this->rc->config->get('plugins', []), true),
+                'sig_modal_url' => $this->rc->url(['_task' => 'settings', '_action' => 'plugin.satek_signature', '_framed' => 1]),
                 'endpoints' => [
                     'load_message' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_msg']),
                     'reply_init' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_reply_init']),
@@ -255,6 +268,11 @@ class satek_conversation_view extends rcube_plugin
                     'recipient_required' => $this->gettext('recipient_required'),
                     'discard_confirm' => $this->gettext('discard_confirm'),
                     'switch_composer_confirm' => $this->gettext('switch_composer_confirm'),
+                    'rich_toggle' => $this->gettext('rich_toggle'),
+                    'signature_btn' => $this->gettext('signature_btn'),
+                    'insertsig_section' => $this->gettext('insertsig_section'),
+                    'no_sig_option' => $this->gettext('no_sig_option'),
+                    'manage_sig' => $this->gettext('manage_sig'),
                 ],
             ];
 
@@ -355,6 +373,9 @@ class satek_conversation_view extends rcube_plugin
             'bcc' => rcube_utils::get_input_string('_bcc', rcube_utils::INPUT_POST, true),
             'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
             'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
+            'is_html' => rcube_utils::get_input_string('_is_html', rcube_utils::INPUT_POST) === '1',
+            'include_sig' => rcube_utils::get_input_string('_include_sig', rcube_utils::INPUT_POST) !== '0',
+            'sig_identity' => rcube_utils::get_input_string('_sig_identity', rcube_utils::INPUT_POST, true),
             'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
         ];
         $res = $this->with_html_output(function () use ($composeId, $input) {
@@ -382,6 +403,9 @@ class satek_conversation_view extends rcube_plugin
             'bcc' => rcube_utils::get_input_string('_bcc', rcube_utils::INPUT_POST, true),
             'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
             'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
+            'is_html' => rcube_utils::get_input_string('_is_html', rcube_utils::INPUT_POST) === '1',
+            'include_sig' => rcube_utils::get_input_string('_include_sig', rcube_utils::INPUT_POST) !== '0',
+            'sig_identity' => rcube_utils::get_input_string('_sig_identity', rcube_utils::INPUT_POST, true),
             'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
         ];
         $res = $this->with_html_output(function () use ($composeId, $input) {

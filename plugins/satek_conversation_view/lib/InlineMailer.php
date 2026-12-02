@@ -254,11 +254,14 @@ class SatekConversationInlineMailer
         $cc = trim((string) ($input['cc'] ?? ''));
         $bcc = trim((string) ($input['bcc'] ?? ''));
         $subject = trim((string) ($input['subject'] ?? ''));
-        $plainBody = (string) ($input['body'] ?? '');
+        $rawBody = (string) ($input['body'] ?? '');
+        $isHtml = !empty($input['is_html']);
+        $includeSig = !array_key_exists('include_sig', $input) || !empty($input['include_sig']);
+        $sigIdentity = trim((string) ($input['sig_identity'] ?? ''));
         $includeQuote = !empty($input['include_quote']);
 
         $meta = $compose['satek_inline'] ?? [];
-        $fullInnerHtml = $this->assembleInnerHtml($plainBody, $fromId, $mode, $includeQuote, $meta);
+        $fullInnerHtml = $this->assembleInnerHtml($rawBody, $fromId, $mode, $includeQuote, $meta, $isHtml, $includeSig, $sigIdentity);
 
         $compose['param']['from'] = $fromId;
         $compose['param']['to'] = $to;
@@ -380,8 +383,12 @@ class SatekConversationInlineMailer
         $ccRaw = trim((string) ($input['cc'] ?? ''));
         $bccRaw = trim((string) ($input['bcc'] ?? ''));
         $subjectRaw = trim((string) ($input['subject'] ?? ''));
-        $plainBody = (string) ($input['body'] ?? '');
+        $rawBody = (string) ($input['body'] ?? '');
+        $isHtml = !empty($input['is_html']);
+        $includeSig = !array_key_exists('include_sig', $input) || !empty($input['include_sig']);
+        $sigIdentity = trim((string) ($input['sig_identity'] ?? ''));
         $includeQuote = !empty($input['include_quote']);
+        $plainForSnippet = $isHtml ? trim((string) $this->rc->html2text($rawBody, ['links' => false])) : $rawBody;
 
         if ($toRaw === '' && $ccRaw === '' && $bccRaw === '') {
             return ['ok' => false, 'status' => 422, 'field' => 'to', 'error' => $this->label('recipient_required')];
@@ -445,7 +452,7 @@ class SatekConversationInlineMailer
             $COMPOSE['param']['message-id'] = $headers['Message-ID'] ?? '';
             $messageCharset = $sendmail->options['charset'] ?: RCUBE_CHARSET;
 
-            $innerHtml = $this->assembleInnerHtml($plainBody, $fromVal, $mode, $includeQuote, $meta);
+            $innerHtml = $this->assembleInnerHtml($rawBody, $fromVal, $mode, $includeQuote, $meta, $isHtml, $includeSig, $sigIdentity);
 
             $bstyle = [];
             $fontSize = rcmail_action::fontsize_defs($this->rc->config->get('default_font_size'));
@@ -516,7 +523,7 @@ class SatekConversationInlineMailer
             $record = null;
             $rendered = null;
             if ($savedUid > 0 && $storeTarget !== '') {
-                $snippetFallback = mb_strimwidth(trim(preg_replace('/\s+/u', ' ', $plainBody) ?: ''), 0, 128, '...', 'UTF-8');
+                $snippetFallback = mb_strimwidth(trim(preg_replace('/\s+/u', ' ', $plainForSnippet) ?: ''), 0, 128, '...', 'UTF-8');
                 $resolver = new SatekConversationResolver($this->rc, $this->labelFn);
                 $record = $resolver->resolveSingleRecord($storeTarget, $savedUid, $snippetFallback);
 
@@ -526,7 +533,7 @@ class SatekConversationInlineMailer
 
             // Ensure card exists in response even if Sent folder is disabled (`dontsave`)
             if (!$record) {
-                $record = $this->buildFallbackCard($headers, $plainBody, $fromVal, $storeTarget, $savedUid, $attachments);
+                $record = $this->buildFallbackCard($headers, $plainForSnippet, $fromVal, $storeTarget, $savedUid, $attachments);
             }
             if (!$rendered || empty($rendered['ok'])) {
                 $rendered = [
@@ -578,27 +585,12 @@ class SatekConversationInlineMailer
         $showSigPref = (int) $this->rc->config->get('show_sig', 1);
         $showSig = ($showSigPref === 1 || $showSigPref === 3)
             && ($composeMode === rcmail_sendmail::MODE_REPLY || $composeMode === rcmail_sendmail::MODE_FORWARD);
-        $addSep = (bool) $this->rc->config->get('sig_separator', true);
-        $sep = $topSig ? '---' : '-- ';
 
         $out = [];
         foreach ($identities as $row) {
             $id = (string) ($row['identity_id'] ?? '');
-            $sigHtml = '';
-            if ($showSig && !empty($row['signature'])) {
-                $sigRaw = (string) $row['signature'];
-                if (!empty($row['html_signature'])) {
-                    $text = trim((string) $this->rc->html2text($sigRaw, ['links' => false]), "\r\n");
-                    $sigHtml = $sigRaw;
-                } else {
-                    $text = trim($sigRaw, "\r\n");
-                    $t2h = new rcube_text2html($sigRaw, false);
-                    $sigHtml = $t2h->get_html();
-                }
-                if ($addSep && !preg_match('/^--[ -]\r?\n/m', $text)) {
-                    $sigHtml = $sep . '<br />' . $sigHtml;
-                }
-            }
+            $manualSigHtml = $this->buildSignatureHtml($row, $topSig);
+            $sigHtml = $showSig ? $manualSigHtml : '';
             $email = rcube_utils::idn_to_utf8((string) ($row['email'] ?? ''));
             $name = trim((string) ($row['name'] ?? ''));
             $out[$id] = [
@@ -607,23 +599,46 @@ class SatekConversationInlineMailer
                 'email' => $email,
                 'label' => format_email_recipient($email, $name),
                 'signature_html' => $sigHtml,
+                'manual_signature_html' => $manualSigHtml,
             ];
         }
         return $out;
     }
 
-    private function assembleInnerHtml(string $plainBody, string $fromId, string $mode, bool $includeQuote, array $meta): string
+    private function buildSignatureHtml(array $row, bool $topSig): string
     {
-        $userHtml = $this->plainTextToHtml($plainBody);
-        $sigHtml = '';
-        if ($fromId !== '' && !empty($meta['identities'][$fromId]['signature_html'])) {
-            $sigHtml = '<div id="signature">' . $meta['identities'][$fromId]['signature_html'] . '</div>';
-        } elseif (!empty($meta['identities'])) {
-            $firstIdent = reset($meta['identities']);
-            if (!empty($firstIdent['signature_html'])) {
-                $sigHtml = '<div id="signature">' . $firstIdent['signature_html'] . '</div>';
-            }
+        $sigRaw = (string) ($row['signature'] ?? '');
+        if (trim($sigRaw) === '') {
+            return '';
         }
+        $addSep = (bool) $this->rc->config->get('sig_separator', true);
+        $sep = $topSig ? '---' : '-- ';
+        if (!empty($row['html_signature'])) {
+            $text = trim((string) $this->rc->html2text($sigRaw, ['links' => false]), "\r\n");
+            $sigHtml = $sigRaw;
+        } else {
+            $text = trim($sigRaw, "\r\n");
+            $t2h = new rcube_text2html($sigRaw, false);
+            $sigHtml = $t2h->get_html();
+        }
+        if ($addSep && !preg_match('/^--[ -]\r?\n/m', $text)) {
+            $sigHtml = $sep . '<br />' . $sigHtml;
+        }
+        return $sigHtml;
+    }
+
+    private function assembleInnerHtml(
+        string $bodyInput,
+        string $fromId,
+        string $mode,
+        bool $includeQuote,
+        array $meta,
+        bool $isHtml = false,
+        bool $includeSig = true,
+        string $sigIdentity = ''
+    ): string {
+        $userHtml = $isHtml ? $this->sanitizeInlineHtml($bodyInput) : $this->plainTextToHtml($bodyInput);
+        $sigHtml = $this->resolveActiveSignatureHtml($fromId, $mode, $sigIdentity, $includeSig, $meta);
 
         $quoteHtml = '';
         if ($includeQuote || $mode === 'forward') {
@@ -645,6 +660,82 @@ class SatekConversationInlineMailer
         }
 
         return implode("\r\n", array_filter($parts, static fn($s) => $s !== ''));
+    }
+
+    private function resolveActiveSignatureHtml(
+        string $fromId,
+        string $mode,
+        string $sigIdentity,
+        bool $includeSig,
+        array $meta
+    ): string {
+        if (!$includeSig || $sigIdentity === 'none') {
+            return '';
+        }
+
+        // Pull latest DB identity signatures so modal edits mid-reply apply immediately
+        $topSig = !empty($meta['top_posting']) && empty($meta['sig_below']);
+        $composeMode = ($mode === 'forward') ? rcmail_sendmail::MODE_FORWARD : rcmail_sendmail::MODE_REPLY;
+        $liveIdentities = [];
+        if ($this->rc->user) {
+            $rawRows = (array) $this->rc->user->list_identities(null, true);
+            $liveIdentities = $this->formatIdentitiesForPicker($rawRows, $topSig);
+        }
+
+        $targetId = $sigIdentity !== '' ? $sigIdentity : $fromId;
+        if ($sigIdentity !== '' && !empty($liveIdentities[$sigIdentity]['signature_html'])) {
+            return '<div id="signature">' . $liveIdentities[$sigIdentity]['signature_html'] . '</div>';
+        }
+        if ($sigIdentity === '') {
+            // Automatic signature honors user show_sig preference
+            $source = $meta['identities'] ?? [];
+            if ($targetId !== '' && !empty($source[$targetId]['signature_html'])) {
+                $html = $liveIdentities[$targetId]['signature_html'] ?? $source[$targetId]['signature_html'];
+                return '<div id="signature">' . $html . '</div>';
+            }
+            if (!empty($source)) {
+                $first = reset($source);
+                if (!empty($first['signature_html'])) {
+                    $firstId = (string) ($first['id'] ?? '');
+                    $html = ($firstId !== '' && !empty($liveIdentities[$firstId]['signature_html']))
+                        ? $liveIdentities[$firstId]['signature_html']
+                        : $first['signature_html'];
+                    return '<div id="signature">' . $html . '</div>';
+                }
+            }
+        }
+        return '';
+    }
+
+    private function formatIdentitiesForPicker(array $identities, bool $topSig): array
+    {
+        $out = [];
+        foreach ($identities as $row) {
+            $id = (string) ($row['identity_id'] ?? '');
+            $out[$id] = ['id' => $id, 'signature_html' => $this->buildSignatureHtml($row, $topSig)];
+        }
+        return $out;
+    }
+
+    private function sanitizeInlineHtml(string $rawHtml): string
+    {
+        $trimmed = trim($rawHtml);
+        if ($trimmed === '') {
+            return '<div dir="ltr"><br /></div>';
+        }
+        if (class_exists('rcube_washtml')) {
+            $washer = new rcube_washtml([
+                'allow_remote' => true,
+                'show_washed' => false,
+                'charset' => RCUBE_CHARSET,
+                'html_elements' => ['html', 'head', 'title', 'body', 'link'],
+            ]);
+            $washed = trim((string) $washer->wash($trimmed));
+            if ($washed !== '') {
+                return '<div dir="ltr">' . $washed . '</div>';
+            }
+        }
+        return $this->plainTextToHtml(strip_tags($trimmed));
     }
 
     private function plainTextToHtml(string $plain): string
