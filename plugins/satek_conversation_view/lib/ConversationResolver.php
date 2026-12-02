@@ -449,6 +449,26 @@ class SatekConversationResolver
                 $participantsText = $this->buildParticipantsSummary($timeline, $special, $isSentView);
                 $latestItem = end($timeline);
                 $latestSnippet = $this->cleanSnippet((string) ($latestItem['preview'] ?? ''));
+                $latestHdr = $latestItem ? $latestItem['header'] : $rootHdr;
+                $latestDateRaw = (string) ($latestHdr->date ?? $latestHdr->internaldate ?? '');
+                $latestDateFormatted = $latestDateRaw !== '' ? $this->formatShortDate($latestDateRaw) : '';
+
+                $threadHasAtt = false;
+                foreach ($timeline as $tItem) {
+                    if ($this->hasRealAttachments($tItem['header'])) {
+                        $threadHasAtt = true;
+                        break;
+                    }
+                }
+
+                $rawRootSubj = $this->decodeCleanSubject((string) ($rootHdr->subject ?? ''));
+                $subjectClean = '';
+                if ($totalCount > 1 && $rawRootSubj !== '' && !preg_match('/^(?:fwd?|tr|trl):/iu', $rawRootSubj)) {
+                    $stripped = SatekThreadGroupingPolicy::stripReplyPrefixes($rawRootSubj)['clean'];
+                    if ($stripped !== '' && $stripped !== $rawRootSubj) {
+                        $subjectClean = $stripped;
+                    }
+                }
 
                 foreach ($g['indices'] as $pos => $mIdx) {
                     $mh = $headers[$mIdx];
@@ -457,14 +477,16 @@ class SatekConversationResolver
                     $ownRaw = (string) ($previewsByFolder[$mFolder][$mUid] ?? '');
                     $ownSnippet = $this->cleanSnippet($ownRaw);
 
-                    // Root row shows latest thread snippet when collapsed or when peer reply is newer
-                    $useSummarySnippet = ($pos === 0 && ($visibleCount === 1 || ($latestItem && $latestItem['mbox'] !== $mFolder)));
-                    $rowSnippet = ($useSummarySnippet && $latestSnippet !== '') ? $latestSnippet : $ownSnippet;
+                    // Root row represents the consolidated Gmail conversation (latest snippet, date, attachment flag)
+                    $rowSnippet = ($pos === 0 && $latestSnippet !== '') ? $latestSnippet : $ownSnippet;
 
                     $entry = [
                         'snippet' => $rowSnippet,
                         'total_count' => $pos === 0 ? $totalCount : 1,
                         'participants_text' => $pos === 0 ? $participantsText : '',
+                        'latest_date' => ($pos === 0 && $totalCount > 1) ? $latestDateFormatted : '',
+                        'subject_clean' => ($pos === 0) ? $subjectClean : '',
+                        'has_attachments' => ($pos === 0) ? $threadHasAtt : $this->hasRealAttachments($mh),
                         'has_peer_replies' => ($pos === 0 && !empty($peers)),
                         'detached' => ($pos === 0 && !empty($g['detached'])),
                     ];
@@ -1112,9 +1134,10 @@ class SatekConversationResolver
         $text = strip_tags((string) $text);
         $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        // Cut localized reply quote markers before normalizing newlines
+        // Cut localized reply quote markers before normalizing newlines (including truncated Dovecot preview prefixes)
         $cutPatterns = [
-            '/(?:^|\s)Vào\s+ngày\s+\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}.*?viết\s*:/iu',
+            '/(?:^|\s)Vào\s+ngày\s+\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}.*?(?:viết\s*:|$)/iu',
+            '/(?:^|\s)On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+\d{4}\b.*$/i',
             '/(?:^|\s)On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^\n]{5,120}?wrote\s*:/i',
             '/(?:^|\s)-{3,}\s*(?:Original Message|Forwarded message)\s*-{3,}/i',
             '/(?:^|\s)--\s+\S/u',

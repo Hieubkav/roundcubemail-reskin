@@ -78,8 +78,23 @@
                     }
                 }
 
-                // 1-line PREVIEW snippet right after subject link
+                // Clean thread subject (drop leading Re: on multi-message threads just like Gmail)
                 var subjSpan = subjCell.querySelector('span.subject');
+                var subjTextEl = subjSpan ? (subjSpan.querySelector('a > span') || subjSpan.querySelector('a')) : null;
+                if (subjTextEl) {
+                    if (isRoot && meta && meta.subject_clean) {
+                        if (subjTextEl.dataset.sogoOrigSubj === undefined) {
+                            subjTextEl.dataset.sogoOrigSubj = subjTextEl.textContent;
+                        }
+                        if (subjTextEl.textContent !== meta.subject_clean) {
+                            subjTextEl.textContent = meta.subject_clean;
+                        }
+                    } else if (subjTextEl.dataset.sogoOrigSubj !== undefined && (!meta || !meta.subject_clean)) {
+                        subjTextEl.textContent = subjTextEl.dataset.sogoOrigSubj;
+                    }
+                }
+
+                // 1-line PREVIEW snippet right after subject link (" - snippet" matching Gmail)
                 var snipEl = subjCell.querySelector('span.sogo-snippet');
                 var snippetText = (meta && meta.snippet) ? String(meta.snippet) : '';
                 if (snippetText && subjSpan) {
@@ -88,7 +103,7 @@
                         snipEl.className = 'sogo-snippet';
                         subjSpan.insertAdjacentElement('afterend', snipEl);
                     }
-                    var formattedSnip = '\u00A0\u2014\u00A0' + snippetText;
+                    var formattedSnip = '\u00A0-\u00A0' + snippetText;
                     if (snipEl.textContent !== formattedSnip) {
                         snipEl.textContent = formattedSnip;
                     }
@@ -100,11 +115,26 @@
                     tr.classList.remove('sogo-has-snippet');
                 }
 
-                // Right-aligned paperclip chip mirrored cleanly from td.flags > span.attachment > span
-                var flagAttInner = tr.querySelector('td.flags > span.attachment > span');
-                var attachChip = subjCell.querySelector('span.sogo-row-attach');
+                // Update date on root row to latest message timestamp in the conversation
                 var dateSpan = subjCell.querySelector('span.date');
-                if (flagAttInner) {
+                if (dateSpan) {
+                    if (isRoot && meta && meta.latest_date) {
+                        if (dateSpan.dataset.sogoOrigDate === undefined) {
+                            dateSpan.dataset.sogoOrigDate = dateSpan.textContent;
+                        }
+                        if (dateSpan.textContent !== meta.latest_date) {
+                            dateSpan.textContent = meta.latest_date;
+                        }
+                    } else if (dateSpan.dataset.sogoOrigDate !== undefined && (!meta || !meta.latest_date)) {
+                        dateSpan.textContent = dateSpan.dataset.sogoOrigDate;
+                    }
+                }
+
+                // Right-aligned paperclip chip mirrored cleanly from td.flags or conversation timeline
+                var flagAttInner = tr.querySelector('td.flags > span.attachment > span');
+                var hasAnyAtt = !!(flagAttInner || (isRoot && meta && meta.has_attachments));
+                var attachChip = subjCell.querySelector('span.sogo-row-attach');
+                if (hasAnyAtt) {
                     if (!attachChip) {
                         attachChip = document.createElement('span');
                         attachChip.className = 'sogo-row-attach';
@@ -115,7 +145,7 @@
                             subjCell.appendChild(attachChip);
                         }
                     }
-                    var attTitle = flagAttInner.getAttribute('title') || '';
+                    var attTitle = flagAttInner ? (flagAttInner.getAttribute('title') || '') : '';
                     if (attTitle) {
                         attachChip.setAttribute('title', attTitle);
                     }
@@ -185,6 +215,17 @@
                 }
             }
             finalizeGroup();
+
+            // Gmail shows 1 consolidated row per thread by default (collapse expanded Dovecot child rows cleanly)
+            if (rc._sogoHasNewListRows && !rc._sogoUserToggledThreads && rc.message_list && typeof rc.message_list.collapse_all === 'function') {
+                var visibleChild = tbody.querySelector('tr.sogo-thread-child:not([style*="display: none"]):not([style*="display:none"])');
+                if (visibleChild) {
+                    rc._sogoHasNewListRows = false;
+                    rc.message_list.collapse_all();
+                } else {
+                    rc._sogoHasNewListRows = false;
+                }
+            }
         }
 
         function scheduleThreadSync() {
@@ -196,12 +237,30 @@
             raf(syncThreadMetadata);
         }
 
+        var thrMenu = document.getElementById('threadselect-menu');
+        if (thrMenu && !thrMenu.dataset.sogoBound) {
+            thrMenu.dataset.sogoBound = '1';
+            thrMenu.addEventListener('click', function (e) {
+                var a = e.target && e.target.closest ? e.target.closest('a.expand') : null;
+                if (a && (a.classList.contains('all') || a.classList.contains('unread'))) {
+                    rc._sogoUserToggledThreads = true;
+                } else if (a && a.classList.contains('none')) {
+                    rc._sogoUserToggledThreads = false;
+                }
+            }, true);
+        }
+
         if (typeof rc.addEventListener === 'function') {
             rc.addEventListener('insertrow', function (p) {
                 if (p && p.row && p.row.obj && p.row.depth > 0) {
                     p.row.obj.classList.add('sogo-thread-child');
                 }
+                rc._sogoHasNewListRows = true;
                 scheduleThreadSync();
+            });
+            rc.addEventListener('selectfolder', function () {
+                rc._sogoUserToggledThreads = false;
+                rc._sogoHasNewListRows = true;
             });
             rc.addEventListener('init_threads', scheduleThreadSync);
             rc.addEventListener('listupdate', scheduleThreadSync);
@@ -772,15 +831,14 @@
 
                 if (flagCell) {
                     suppressPreviewBriefly(750);
-                    var directFlag = target.closest('.flag');
+                    var directFlag = target.closest('span.flagged, span.unflagged');
+                    // Block list.js mousedown/mouseup row selection across the entire flag cell so clicking Star never opens Reading View
                     if (e.type === 'mousedown' || e.type === 'mouseup' || e.type === 'touchend') {
-                        if (!directFlag) {
-                            e.stopPropagation();
-                        }
+                        e.stopPropagation();
                     } else if (e.type === 'click' && !directFlag) {
                         e.preventDefault();
                         e.stopPropagation();
-                        var fl = flagCell.querySelector('.flag');
+                        var fl = flagCell.querySelector('span.flagged, span.unflagged');
                         if (fl) {
                             fl.click();
                         }
@@ -977,6 +1035,27 @@
             }, true);
         }
 
+        function syncSearchBarPlacement() {
+            var listEl = document.getElementById('layout-list');
+            var hdr = listEl ? listEl.querySelector(':scope > .header') : null;
+            var sbar = listEl ? listEl.querySelector('.searchbar') : null;
+            if (!listEl || !hdr || !sbar) {
+                return;
+            }
+            if (window.innerWidth >= 769) {
+                if (sbar.parentElement !== hdr) {
+                    var rightToolbar = hdr.querySelector('ul#toolbar-list-menu, div.toolbar.menu, a.refresh');
+                    if (rightToolbar) {
+                        hdr.insertBefore(sbar, rightToolbar);
+                    } else {
+                        hdr.appendChild(sbar);
+                    }
+                }
+            } else if (sbar.parentElement === hdr) {
+                hdr.insertAdjacentElement('afterend', sbar);
+            }
+        }
+
         function bindListListeners() {
             rc = window.rcmail;
             wrapPreviewGuard();
@@ -984,8 +1063,11 @@
                 rc.message_list._sogoSelBound = true;
                 rc.message_list.addEventListener('select', syncBatchSelectionBar);
             }
+            syncSearchBarPlacement();
             syncBatchSelectionBar();
         }
+
+        window.addEventListener('resize', syncSearchBarPlacement);
 
         if (rc && typeof rc.addEventListener === 'function') {
             rc.addEventListener('init', bindListListeners);

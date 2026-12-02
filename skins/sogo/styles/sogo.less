@@ -5387,15 +5387,17 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
     }
 }
 
-// Gmail Star styling inside td.flags
-#messagelist > tbody > tr > td.flags {
-    span.flag {
+// Gmail Star styling inside td.flags (Roundcube emits span.flagged / span.unflagged without .flag)
+body.task-mail.action-none #messagelist > tbody > tr > td.flags {
+    & > span.flagged,
+    & > span.unflagged {
         visibility: visible !important;
         display: inline-flex !important;
         align-items: center;
         justify-content: center;
-        width: 26px;
-        height: 26px;
+        width: 28px !important;
+        height: 28px !important;
+        line-height: 28px !important;
         border-radius: 50%;
         cursor: pointer;
         transition: background-color 0.12s ease;
@@ -5403,31 +5405,91 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
         &:hover {
             background-color: rgba(15, 23, 42, 0.06);
         }
+    }
 
-        &.unflagged:before {
-            .font-icon-regular(@fa-var-star);
-            font-size: 13px;
-            line-height: 1;
-            margin: 0;
-            opacity: 0.34;
-        }
+    & > span.unflagged:before {
+        .font-icon-class();
+        .font-icon-regular(@fa-var-star);
+        font-size: 13.5px !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        color: #94a3b8 !important;
+        opacity: 0.65 !important;
+    }
 
-        &.flagged:before {
-            .font-icon-solid(@fa-var-star);
-            font-size: 13px;
-            line-height: 1;
-            margin: 0;
-            color: #f59e0b !important;
-            opacity: 1;
-        }
+    & > span.flagged:before {
+        .font-icon-class();
+        .font-icon-solid(@fa-var-star);
+        font-size: 13.5px !important;
+        line-height: 1 !important;
+        margin: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        color: #f4b400 !important;
+        opacity: 1 !important;
     }
 }
 
-#messagelist > tbody > tr.selected > td.flags span.flag.flagged:before {
-    color: #f59e0b !important;
+// Keep starred rows normal ink (do NOT turn sender/subject/date red like Gmail)
+body.task-mail.action-none #messagelist > tbody > tr.flagged {
+    & > td.subject span.fromto,
+    & > td.subject span.subject a,
+    & > td.subject span.date,
+    & > td.subject span.size {
+        color: inherit;
+    }
+
+    & > td.subject span.fromto {
+        color: #1f2933;
+    }
+
+    & > td.subject span.subject a {
+        color: #1f2933;
+    }
+
+    & > td.subject span.date {
+        color: #5f6368;
+    }
+
+    &.selected > td.flags span.flagged:before {
+        color: #f4b400 !important;
+    }
 }
 
 @media screen and (min-width: 769px) {
+    // Sleek Gmail sidebar spacing & pill-shaped active folder indicator
+    body.task-mail.action-none #layout-sidebar {
+        background-color: #f6f8fa;
+
+        .folderlist {
+            padding-top: 8px;
+
+            li {
+                & > a {
+                    margin: 2px 12px 2px 0;
+                    padding: 0 14px 0 16px;
+                    border-radius: 0 999px 999px 0;
+                    border-left: 0 !important;
+                    height: 36px;
+                    line-height: 36px;
+                }
+
+                &.selected > a {
+                    background-color: @sogo-teal-soft !important;
+                    color: @sogo-teal-dark !important;
+                    font-weight: 600;
+                    border-left: 0 !important;
+
+                    &:before {
+                        color: @sogo-teal-dark !important;
+                    }
+                }
+            }
+        }
+    }
+
     // Single-Stage 2-Column Workspace Toggle (List Stage <-> Full-Width Reading Stage)
     body.task-mail.action-none:not(.sogo-stage-reading) {
         #layout-list {
@@ -5506,20 +5568,94 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
         }
     }
 
-    // Gmail 1-line row layout across Full-Width List Stage
+    // Unified single-tier List header integrating pill Search Bar cleanly
+    body.task-mail.action-none #layout-list > .header {
+        justify-content: flex-start !important;
+        padding: 0 12px !important;
+        gap: 6px;
+
+        & > .header-title {
+            flex: 0 0 auto !important;
+            margin: 0 6px 0 2px !important;
+            max-width: 180px;
+        }
+
+        & > .searchbar {
+            flex: 0 1 420px;
+            max-width: 440px;
+            min-width: 170px;
+            height: 32px !important;
+            min-height: 32px !important;
+            line-height: 32px !important;
+            margin: 0 auto 0 10px !important;
+            padding: 0 4px 0 2px;
+            border-radius: 999px !important;
+            border: 1px solid #e2e8f0 !important;
+            background-color: #edf2f6 !important;
+            transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+
+            form {
+                align-items: center;
+
+                &:before {
+                    height: 30px !important;
+                    line-height: 30px !important;
+                    font-size: 12.5px;
+                    margin: 0 0 0 10px !important;
+                }
+            }
+
+            input {
+                height: 30px !important;
+                padding: 0 8px !important;
+                font-size: 0.84rem !important;
+            }
+
+            a:before {
+                height: 30px !important;
+                line-height: 30px !important;
+                width: 1.7rem !important;
+                font-size: 12.5px;
+            }
+
+            &:focus-within {
+                background-color: @sogo-surface !important;
+                border-color: @sogo-teal !important;
+                box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+            }
+        }
+
+        & > ul#toolbar-list-menu,
+        & > .toolbar.menu {
+            margin-left: auto !important;
+        }
+    }
+
+    body.task-mail.action-none.sogo-list-has-selection #layout-list > .header > .searchbar {
+        display: none !important;
+    }
+
+    // Gmail 1-line consolidated row layout across Full-Width List Stage
     body.task-mail.action-none #messagelist > tbody > tr {
         display: flex !important;
         flex-direction: row !important;
         align-items: center !important;
         position: relative;
         width: 100%;
-        min-height: 44px;
-        border-bottom: 1px solid #eef2f5;
+        min-height: 40px;
+        background-color: #f6f8fb;
+        border-bottom: 1px solid #eceff3;
+        transition: background-color 0.1s ease, box-shadow 0.1s ease;
+
+        &[style*="display: none"],
+        &[style*="display:none"] {
+            display: none !important;
+        }
 
         & > td {
             border-bottom: 0 !important;
-            padding-top: 7px !important;
-            padding-bottom: 7px !important;
+            padding-top: 5px !important;
+            padding-bottom: 5px !important;
         }
 
         & > td.selection {
@@ -5528,7 +5664,7 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
             width: 36px !important;
             min-width: 36px !important;
             max-width: 36px !important;
-            padding: 0 0 0 10px !important;
+            padding: 0 0 0 12px !important;
         }
 
         & > td.flags {
@@ -5553,16 +5689,7 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
         }
 
         & > td.threads {
-            order: 3;
-            align-self: stretch;
-            flex: 0 0 24px !important;
-            width: 24px !important;
-            min-width: 24px !important;
-            padding: 0 !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            line-height: 1 !important;
+            display: none !important;
         }
 
         & > td.subject {
@@ -5574,28 +5701,38 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
             flex-direction: row !important;
             flex-wrap: nowrap !important;
             align-items: center !important;
-            gap: 10px;
-            padding: 8px 16px 8px 6px !important;
+            gap: 12px;
+            padding: 7px 16px 7px 8px !important;
 
             .sogo-sender-wrap {
                 order: 1;
-                flex: 0 0 215px !important;
-                width: 215px;
-                max-width: 215px !important;
+                flex: 0 0 210px !important;
+                width: 210px;
+                max-width: 210px !important;
                 min-width: 140px;
                 padding-right: 4px !important;
-                gap: 6px;
+                gap: 5px;
+
+                & > span.fromto {
+                    font-size: 0.875rem;
+                    font-weight: 400;
+                    color: #1f2933;
+                }
+
+                .sogo-thread-count {
+                    background: transparent !important;
+                    padding: 0 2px !important;
+                    min-width: auto !important;
+                    height: auto !important;
+                    border-radius: 0 !important;
+                    font-size: 0.75rem !important;
+                    font-weight: 400 !important;
+                    color: #5f6368 !important;
+                }
             }
 
             span.msgicon.status {
-                order: 2;
-                flex: 0 0 auto;
-                line-height: 1;
-
-                &:before {
-                    height: 18px;
-                    line-height: 18px;
-                }
+                display: none !important;
             }
 
             span.subject {
@@ -5610,6 +5747,11 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
                 white-space: nowrap;
                 font-size: 0.875rem !important;
                 line-height: 1.4;
+
+                a {
+                    color: #1f2933;
+                    font-weight: 400;
+                }
             }
 
             span.sogo-snippet {
@@ -5621,7 +5763,7 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
                 white-space: nowrap;
                 font-size: 0.855rem;
                 font-weight: 400;
-                color: #64748b;
+                color: #5f6368;
                 line-height: 1.4;
                 user-select: none;
             }
@@ -5634,7 +5776,7 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
                 justify-content: center;
                 margin-left: auto;
                 padding-left: 6px;
-                color: #64748b;
+                color: #5f6368;
                 font-size: 13px;
                 transition: opacity 0.08s ease;
 
@@ -5654,7 +5796,9 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
                 text-align: right;
                 margin-left: auto;
                 padding-left: 8px;
-                font-size: 0.78rem;
+                font-size: 0.76rem;
+                font-weight: 400;
+                color: #5f6368;
                 line-height: 1.4;
             }
 
@@ -5668,10 +5812,45 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
             max-width: 100%;
         }
 
+        // Unread rows: crisp pure white background + bold ink just like Gmail
+        &.unread,
+        &.unroot {
+            background-color: #ffffff;
+
+            & > td.subject {
+                .sogo-sender-wrap > span.fromto {
+                    font-weight: 700;
+                    color: #0f172a;
+                }
+
+                .sogo-sender-wrap .sogo-thread-count {
+                    color: #5f6368 !important;
+                    font-weight: 400 !important;
+                }
+
+                span.subject a {
+                    font-weight: 700;
+                    color: #0f172a;
+                    text-decoration: none;
+                }
+
+                span.date {
+                    font-weight: 700;
+                    color: #0f172a;
+                }
+            }
+        }
+
         &.unread > td.selection + td.subject:before {
-            top: 50%;
-            left: 2px;
-            margin-top: -3.5px;
+            display: none !important;
+            content: none !important;
+        }
+
+        &:hover,
+        &.sogo-row-hovered {
+            background-color: #eef3f8;
+            box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 2px rgba(60, 64, 67, 0.14), 0 1px 3px 1px rgba(60, 64, 67, 0.06);
+            z-index: 2;
         }
 
         &.sogo-row-hovered {
@@ -5683,6 +5862,25 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
             & > td.subject span.size,
             & > td.subject span.sogo-row-attach {
                 opacity: 0;
+            }
+        }
+    }
+
+    body.task-mail.action-none .listing-hover-menu {
+        right: 12px !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        height: 30px !important;
+        gap: 4px;
+
+        a.button {
+            width: 28px !important;
+            height: 28px !important;
+            border-radius: 50% !important;
+
+            &:hover {
+                background-color: rgba(15, 23, 42, 0.08) !important;
             }
         }
     }
@@ -5703,6 +5901,15 @@ body.task-mail.action-none #messagelist > tbody > tr > td.selection {
 }
 
 html.dark-mode {
+    body.task-mail.action-none #layout-sidebar .folderlist li.selected > a {
+        background-color: @sogo-dm-teal-soft !important;
+        color: @sogo-dm-teal-accent !important;
+
+        &:before {
+            color: @sogo-dm-teal-accent !important;
+        }
+    }
+
     body.task-mail.action-none #layout-list > .header {
         .sogo-batch-master-wrap:hover {
             background-color: @sogo-dm-hover;
@@ -5726,6 +5933,20 @@ html.dark-mode {
                 color: #fca5a5;
             }
         }
+
+        & > .searchbar {
+            background-color: @sogo-dm-surface-alt !important;
+            border-color: @sogo-dm-border !important;
+
+            input {
+                color: @sogo-dm-text !important;
+            }
+
+            &:focus-within {
+                background-color: @sogo-dm-surface !important;
+                border-color: @sogo-dm-teal-accent !important;
+            }
+        }
     }
 
     body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button {
@@ -5738,36 +5959,76 @@ html.dark-mode {
         }
     }
 
-    #messagelist > tbody > tr > td.flags span.flag {
-        &:hover {
+    body.task-mail.action-none #messagelist > tbody > tr > td.flags {
+        & > span.flagged:hover,
+        & > span.unflagged:hover {
             background-color: rgba(255, 255, 255, 0.08);
         }
 
-        &.unflagged:before {
-            color: @sogo-dm-text-muted;
-            opacity: 0.42;
+        & > span.unflagged:before {
+            color: @sogo-dm-text-muted !important;
+            opacity: 0.55 !important;
         }
 
-        &.flagged:before {
+        & > span.flagged:before {
             color: #fbbf24 !important;
-            opacity: 1;
+            opacity: 1 !important;
+        }
+    }
+
+    body.task-mail.action-none #messagelist > tbody > tr.flagged {
+        & > td.subject span.fromto,
+        & > td.subject span.subject a,
+        & > td.subject span.date {
+            color: @sogo-dm-text;
         }
     }
 
     @media screen and (min-width: 769px) {
+        body.task-mail.action-none #layout-sidebar {
+            background-color: @sogo-dm-sidebar-bg;
+        }
+
         body.task-mail.action-none #messagelist > tbody > tr {
+            background-color: #161b20;
             border-bottom-color: @sogo-dm-border-subtle;
 
             & > td.subject {
+                .sogo-sender-wrap > span.fromto,
+                span.subject a {
+                    color: @sogo-dm-text-secondary;
+                }
+
+                .sogo-sender-wrap .sogo-thread-count,
                 span.sogo-snippet,
-                span.sogo-row-attach {
-                    color: @sogo-dm-text-muted;
+                span.sogo-row-attach,
+                span.date {
+                    color: @sogo-dm-text-muted !important;
                 }
             }
 
-            &.sogo-thread-last {
-                border-bottom-color: @sogo-dm-border;
+            &.unread,
+            &.unroot {
+                background-color: #1d2329;
+
+                & > td.subject {
+                    .sogo-sender-wrap > span.fromto,
+                    span.subject a,
+                    span.date {
+                        color: #ffffff !important;
+                    }
+                }
             }
+
+            &:hover,
+            &.sogo-row-hovered {
+                background-color: #242b33;
+                box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08), inset -1px 0 0 rgba(255, 255, 255, 0.08), 0 1px 4px rgba(0, 0, 0, 0.4);
+            }
+        }
+
+        body.task-mail.action-none .listing-hover-menu a.button:hover {
+            background-color: rgba(255, 255, 255, 0.1) !important;
         }
     }
 }
@@ -5777,6 +6038,11 @@ html.dark-mode {
         display: flex;
         align-items: center;
         position: relative;
+
+        &[style*="display: none"],
+        &[style*="display:none"] {
+            display: none !important;
+        }
 
         & > td.selection {
             flex: 0 0 30px !important;
