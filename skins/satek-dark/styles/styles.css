@@ -9984,9 +9984,6 @@ body.satek-conv-active .satek-cv-card {
 body.satek-conv-active .satek-cv-card.is-collapsed {
   background-color: transparent;
 }
-body.satek-conv-active .satek-cv-card.is-collapsed.is-self {
-  background-color: rgba(255, 243, 227, 0.26);
-}
 body.satek-conv-active .satek-cv-card.is-collapsed:hover {
   background-color: #fff8ef;
   box-shadow: none;
@@ -10014,49 +10011,36 @@ body.satek-conv-active .satek-cv-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
   user-select: none;
-  background-color: #dbeafe;
-  color: #1e3a8a;
-  border: 1px solid #93c5fd;
+  background-color: #1967d2;
+  color: #ffffff;
+  border: 0;
+  box-shadow: none;
 }
 body.satek-conv-active .satek-cv-avatar.is-self {
-  background-color: #b04900;
-  color: #ffffff;
-  border-color: #8f3b00;
-  box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 3px rgba(255, 140, 0, 0.42);
+  background-color: #c2410c;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-cobalt {
-  background-color: #dbeafe;
-  color: #1e3a8a;
-  border-color: #93c5fd;
+  background-color: #1967d2;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-violet {
-  background-color: #ede9fe;
-  color: #4c1d95;
-  border-color: #c4b5fd;
+  background-color: #8e24aa;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-crimson {
-  background-color: #ffe4e6;
-  color: #9f1239;
-  border-color: #fda4af;
+  background-color: #c2185b;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-slate {
-  background-color: #e2e8f0;
-  color: #1e293b;
-  border-color: #cbd5e1;
+  background-color: #546e7a;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-plum {
-  background-color: #fae8ff;
-  color: #86198f;
-  border-color: #f0abfc;
+  background-color: #4355b9;
 }
 body.satek-conv-active .satek-cv-avatar.is-other.av-accent {
-  background-color: #dcfce7;
-  color: #166534;
-  border-color: #86efac;
+  background-color: #2e7d32;
 }
 @media (forced-colors: active) {
   body.satek-conv-active .satek-cv-avatar {
@@ -10065,23 +10049,7 @@ body.satek-conv-active .satek-cv-avatar.is-other.av-accent {
   }
   body.satek-conv-active .satek-cv-avatar.is-self {
     border-color: Highlight;
-    box-shadow: none;
   }
-}
-body.satek-conv-active .satek-cv-self-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 999px;
-  border: 1px solid rgba(217, 119, 0, 0.32);
-  background-color: #fff3e3;
-  color: #a34300;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 body.satek-conv-active .satek-cv-collapsed-row {
   display: flex;
@@ -11047,57 +11015,13 @@ html.dark-mode body.satek-conv-active .satek-cv-card.is-unread {
 html.dark-mode body.satek-conv-active .satek-cv-card.is-unread .satek-cv-sender {
   color: #ffffff;
 }
-html.dark-mode body.satek-conv-active .satek-cv-card.is-collapsed.is-self {
-  background-color: rgba(255, 167, 51, 0.05);
-}
 html.dark-mode body.satek-conv-active .satek-cv-card.is-draft {
   background-color: rgba(255, 140, 0, 0.08);
 }
 html.dark-mode body.satek-conv-active .satek-cv-avatar {
-  background-color: #1e3250;
-  color: #93c5fd;
-  border-color: rgba(147, 197, 253, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-self {
-  background-color: #ff9824;
-  color: #1f1000;
-  border-color: #ffb35c;
-  box-shadow: 0 0 0 1.5px #171412, 0 0 0 3px rgba(255, 152, 36, 0.45);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-cobalt {
-  background-color: #1e3250;
-  color: #93c5fd;
-  border-color: rgba(147, 197, 253, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-violet {
-  background-color: #2e214d;
-  color: #c4b5fd;
-  border-color: rgba(196, 181, 253, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-crimson {
-  background-color: #4c1d2e;
-  color: #fda4af;
-  border-color: rgba(253, 164, 175, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-slate {
-  background-color: #25303d;
-  color: #cbd5e1;
-  border-color: rgba(203, 213, 225, 0.3);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-plum {
-  background-color: #421d48;
-  color: #f0abfc;
-  border-color: rgba(240, 171, 252, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-avatar.is-other.av-accent {
-  background-color: #143d2b;
-  color: #6ee7b7;
-  border-color: rgba(110, 231, 183, 0.34);
-}
-html.dark-mode body.satek-conv-active .satek-cv-self-tag {
-  color: #ffb35c;
-  background-color: rgba(255, 152, 36, 0.16);
-  border-color: rgba(255, 179, 92, 0.38);
+  color: #ffffff;
+  border: 0;
+  box-shadow: none;
 }
 html.dark-mode body.satek-conv-active .satek-cv-sender {
   color: #f5efe8;

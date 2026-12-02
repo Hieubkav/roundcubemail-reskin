@@ -992,20 +992,15 @@ class SatekConversationResolver
 
     private function computeInitials(string $name, string $email): string
     {
-        $src = trim($name);
+        $src = trim($name, " \t\n\r\0\x0B\"'<>()");
         if ($src === '' || str_contains($src, '@')) {
-            $src = trim((string) strtok($email !== '' ? $email : $src, '@'));
+            $src = trim((string) strtok($email !== '' ? $email : $src, '@'), " \t\n\r\0\x0B\"'<>()");
         }
         $parts = preg_split('/[\s._-]+/u', $src, -1, PREG_SPLIT_NO_EMPTY);
         if (empty($parts)) {
             return '?';
         }
-        if (count($parts) === 1) {
-            return mb_strtoupper(mb_substr($parts[0], 0, 2, 'UTF-8'), 'UTF-8');
-        }
-        $first = mb_substr($parts[0], 0, 1, 'UTF-8');
-        $last = mb_substr($parts[count($parts) - 1], 0, 1, 'UTF-8');
-        return mb_strtoupper($first . $last, 'UTF-8');
+        return mb_strtoupper(mb_substr($parts[0], 0, 1, 'UTF-8'), 'UTF-8');
     }
 
     private function computeAvatarHue(string $seed): int

@@ -282,17 +282,6 @@
             return '<div class="' + cls + '" style="' + style + '" aria-hidden="true">' + escapeHtml(from.initials || '?') + '</div>';
         }
 
-        function renderSelfTagHtml(msg) {
-            if (!msg.from || !msg.from.is_self) {
-                return '';
-            }
-            var lbl = getLabel('self_badge');
-            if (!lbl || lbl === 'self_badge') {
-                lbl = 'Tôi';
-            }
-            return '<span class="satek-cv-self-tag">' + escapeHtml(lbl) + '</span>';
-        }
-
         function renderDetailsTable(msg, bodyData) {
             var det = (bodyData && bodyData.headers_detail) ? bodyData.headers_detail : null;
             var fromVal = det ? det.from : ((msg.from.name ? msg.from.name + ' <' + msg.from.email + '>' : msg.from.email));
@@ -699,7 +688,6 @@
                     + '<div class="satek-cv-collapsed-main">'
                     + '<div class="satek-cv-collapsed-top">'
                     + '<span class="satek-cv-sender">' + escapeHtml(msg.from.name) + '</span>'
-                    + renderSelfTagHtml(msg)
                     + renderBadgeHtml(msg.folder_labels)
                     + '<span class="satek-cv-meta-right">'
                     + (msg.has_attachments ? '<span class="satek-cv-clip" aria-hidden="true"></span>' : '')
@@ -770,7 +758,6 @@
                 + '<div class="satek-cv-head-info" data-action="toggle-card" data-id="' + escapeHtml(msg.id) + '">'
                 + '<div class="satek-cv-head-top">'
                 + '<span class="satek-cv-sender">' + escapeHtml(msg.from.name) + '</span>'
-                + renderSelfTagHtml(msg)
                 + senderEmail
                 + renderBadgeHtml(msg.folder_labels)
                 + '</div>'
