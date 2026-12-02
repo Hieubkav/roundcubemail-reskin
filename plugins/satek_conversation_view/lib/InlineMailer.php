@@ -356,7 +356,11 @@ class SatekConversationInlineMailer
             return;
         }
         $this->rc->delete_uploaded_files($composeId);
-        $this->rc->session->remove('compose_data_' . $composeId);
+        if ($this->rc->session) {
+            $this->rc->session->remove('compose_data_' . $composeId);
+        } else {
+            unset($_SESSION['compose_data_' . $composeId]);
+        }
     }
 
     public function sendMessage(string $composeId, array $input): array
@@ -488,7 +492,11 @@ class SatekConversationInlineMailer
 
             // Clean temporary uploads & compose session now that SMTP succeeded
             $this->rc->delete_uploaded_files($composeId);
-            $this->rc->session->remove($sessionKey);
+            if ($this->rc->session) {
+                $this->rc->session->remove($sessionKey);
+            } else {
+                unset($_SESSION[$sessionKey]);
+            }
             $_SESSION['last_compose_session'] = $composeId;
 
             $savedUid = 0;
@@ -692,7 +700,7 @@ class SatekConversationInlineMailer
                         'safe' => true,
                         'css_prefix' => 'iq' . substr(md5($composeId), 0, 5),
                         'add_comments' => false,
-                        'ignore_elements' => ['html', 'head', 'meta', 'body'],
+                        'ignore_elements' => ['body'],
                     ], $cidMap);
                 } else {
                     if ($stripSig) {
