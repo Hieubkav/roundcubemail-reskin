@@ -5518,3 +5518,578 @@ html.dark-mode body.satek-conv-active {
         }
     }
 }
+
+// ---------------- Gmail 2-Column Workspace & Single-Line Row Layout ----------------
+
+// Contextual Batch Action Bar inside #layout-list > .header
+body.task-mail.action-none #layout-list > .header {
+    .sogo-list-batch-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 4px 0 6px;
+        flex-shrink: 0;
+        position: relative;
+        z-index: 4;
+    }
+
+    .sogo-batch-master-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        margin: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background-color 0.14s ease;
+
+        &:hover {
+            background-color: @sogo-hover;
+        }
+
+        input.sogo-batch-master {
+            width: 15px;
+            height: 15px;
+            margin: 0;
+            cursor: pointer;
+            accent-color: @sogo-teal;
+        }
+    }
+
+    .sogo-batch-actions {
+        display: none;
+        align-items: center;
+        gap: 3px;
+    }
+
+    .sogo-batch-count {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 10px;
+        margin-right: 4px;
+        border-radius: 999px;
+        background-color: @sogo-teal-soft;
+        color: @sogo-teal-dark;
+        font-size: 0.78rem;
+        font-weight: 600;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .sogo-batch-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: @sogo-text-secondary;
+        cursor: pointer;
+        transition: background-color 0.14s ease, color 0.14s ease;
+
+        &:hover {
+            background-color: @sogo-hover;
+            color: @sogo-text;
+        }
+
+        &:before {
+            .font-icon-class();
+            font-size: 13.5px;
+            line-height: 1;
+            margin: 0;
+        }
+
+        &.is-delete:before { content: @fa-var-trash-alt; }
+        &.is-archive:before { content: @fa-var-archive; }
+        &.is-junk:before { content: @fa-var-ban; }
+        &.is-markread:before { content: @fa-var-envelope-open; }
+        &.is-markunread:before { content: @fa-var-envelope; }
+        &.is-more:before { content: @fa-var-ellipsis-v; }
+        &.is-clear:before { content: @fa-var-times; }
+
+        &.is-delete:hover {
+            background-color: #fee2e2;
+            color: #b91c1c;
+        }
+    }
+}
+
+body.task-mail.action-none.sogo-list-has-selection #layout-list > .header {
+    & > span.header-title {
+        display: none !important;
+    }
+
+    .sogo-list-batch-bar {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .sogo-batch-actions {
+        display: inline-flex;
+    }
+}
+
+// Always keep mail list selection checkboxes accessible (no hidden-until-toggle barrier)
+body.task-mail.action-none #messagelist > tbody > tr > td.selection {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    padding: 0 0 0 8px !important;
+    line-height: 1 !important;
+
+    & > input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        cursor: pointer;
+        accent-color: @sogo-teal;
+    }
+}
+
+// Gmail Star styling inside td.flags
+#messagelist > tbody > tr > td.flags {
+    span.flag {
+        visibility: visible !important;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        cursor: pointer;
+        transition: background-color 0.12s ease;
+
+        &:hover {
+            background-color: rgba(15, 23, 42, 0.06);
+        }
+
+        &.unflagged:before {
+            .font-icon-regular(@fa-var-star);
+            font-size: 13px;
+            line-height: 1;
+            margin: 0;
+            opacity: 0.34;
+        }
+
+        &.flagged:before {
+            .font-icon-solid(@fa-var-star);
+            font-size: 13px;
+            line-height: 1;
+            margin: 0;
+            color: #f59e0b !important;
+            opacity: 1;
+        }
+    }
+}
+
+#messagelist > tbody > tr.selected > td.flags span.flag.flagged:before {
+    color: #f59e0b !important;
+}
+
+@media screen and (min-width: 769px) {
+    // Single-Stage 2-Column Workspace Toggle (List Stage <-> Full-Width Reading Stage)
+    body.task-mail.action-none:not(.sogo-stage-reading) {
+        #layout-list {
+            display: flex !important;
+            flex: 1 1 auto !important;
+            width: auto !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            border-right: 0 !important;
+
+            & > .column-resizer {
+                display: none !important;
+            }
+        }
+
+        #layout-content {
+            display: none !important;
+        }
+    }
+
+    body.task-mail.action-none.sogo-stage-reading {
+        #layout-list {
+            display: none !important;
+        }
+
+        #layout-content {
+            display: flex !important;
+            flex: 1 1 auto !important;
+            width: auto !important;
+            max-width: none !important;
+            min-width: 0 !important;
+
+            & > .header {
+                justify-content: space-between !important;
+
+                & > a.back-list-button {
+                    display: inline-flex !important;
+                    align-items: center;
+                    gap: 7px;
+                    width: auto !important;
+                    max-width: none !important;
+                    height: 32px !important;
+                    padding: 0 12px !important;
+                    margin: 0 !important;
+                    border-radius: 8px !important;
+                    border: 1px solid @sogo-border;
+                    background-color: transparent;
+                    color: @sogo-text !important;
+                    font-size: 0.83rem !important;
+                    font-weight: 600;
+                    line-height: 1 !important;
+                    text-decoration: none !important;
+                    transition: background-color 0.14s ease, border-color 0.14s ease;
+
+                    &:before {
+                        display: block !important;
+                        float: none !important;
+                        width: auto !important;
+                        height: auto !important;
+                        line-height: 1 !important;
+                        font-size: 13px !important;
+                        margin: 0 !important;
+                    }
+
+                    span.inner {
+                        display: inline !important;
+                        line-height: 1;
+                    }
+
+                    &:hover {
+                        background-color: @sogo-hover !important;
+                        border-color: darken(@sogo-border, 6%);
+                    }
+                }
+            }
+        }
+    }
+
+    // Gmail 1-line row layout across Full-Width List Stage
+    body.task-mail.action-none #messagelist > tbody > tr {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        position: relative;
+        width: 100%;
+        min-height: 44px;
+        border-bottom: 1px solid #eef2f5;
+
+        & > td {
+            border-bottom: 0 !important;
+            padding-top: 7px !important;
+            padding-bottom: 7px !important;
+        }
+
+        & > td.selection {
+            order: 1;
+            flex: 0 0 36px !important;
+            width: 36px !important;
+            min-width: 36px !important;
+            max-width: 36px !important;
+            padding: 0 0 0 10px !important;
+        }
+
+        & > td.flags {
+            order: 2;
+            position: static !important;
+            top: auto !important;
+            right: auto !important;
+            bottom: auto !important;
+            flex: 0 0 32px !important;
+            width: 32px !important;
+            min-width: 32px !important;
+            max-width: 32px !important;
+            padding: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            opacity: 1 !important;
+
+            & > span.attachment {
+                display: none !important;
+            }
+        }
+
+        & > td.threads {
+            order: 3;
+            align-self: stretch;
+            flex: 0 0 24px !important;
+            width: 24px !important;
+            min-width: 24px !important;
+            padding: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            line-height: 1 !important;
+        }
+
+        & > td.subject {
+            order: 4;
+            flex: 1 1 auto !important;
+            width: auto !important;
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 10px;
+            padding: 8px 16px 8px 6px !important;
+
+            .sogo-sender-wrap {
+                order: 1;
+                flex: 0 0 215px !important;
+                width: 215px;
+                max-width: 215px !important;
+                min-width: 140px;
+                padding-right: 4px !important;
+                gap: 6px;
+            }
+
+            span.msgicon.status {
+                order: 2;
+                flex: 0 0 auto;
+                line-height: 1;
+
+                &:before {
+                    height: 18px;
+                    line-height: 18px;
+                }
+            }
+
+            span.subject {
+                order: 3;
+                flex: 0 1 auto !important;
+                width: auto !important;
+                min-width: 0;
+                max-width: 58%;
+                margin: 0 !important;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 0.875rem !important;
+                line-height: 1.4;
+            }
+
+            span.sogo-snippet {
+                order: 4;
+                flex: 1 1 0% !important;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 0.855rem;
+                font-weight: 400;
+                color: #64748b;
+                line-height: 1.4;
+                user-select: none;
+            }
+
+            span.sogo-row-attach {
+                order: 5;
+                flex: 0 0 auto;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                margin-left: auto;
+                padding-left: 6px;
+                color: #64748b;
+                font-size: 13px;
+                transition: opacity 0.08s ease;
+
+                &:before {
+                    .font-icon-solid(@fa-var-paperclip);
+                    line-height: 1;
+                    margin: 0;
+                }
+            }
+
+            span.date,
+            span.size {
+                order: 6;
+                flex: 0 0 auto;
+                width: auto;
+                min-width: 72px;
+                text-align: right;
+                margin-left: auto;
+                padding-left: 8px;
+                font-size: 0.78rem;
+                line-height: 1.4;
+            }
+
+            &:has(> span.sogo-row-attach) > span.date,
+            &:has(> span.sogo-row-attach) > span.size {
+                margin-left: 4px;
+            }
+        }
+
+        &:not(.sogo-has-snippet) > td.subject span.subject {
+            max-width: 100%;
+        }
+
+        &.unread > td.selection + td.subject:before {
+            top: 50%;
+            left: 2px;
+            margin-top: -3.5px;
+        }
+
+        &.sogo-row-hovered {
+            & > td.flags {
+                opacity: 1 !important;
+            }
+
+            & > td.subject span.date,
+            & > td.subject span.size,
+            & > td.subject span.sogo-row-attach {
+                opacity: 0;
+            }
+        }
+    }
+
+    html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject .sogo-sender-wrap {
+        flex: 0 0 165px !important;
+        width: 165px;
+        max-width: 165px !important;
+    }
+
+    html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject {
+        padding-right: 16px !important;
+    }
+
+    html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject span.subject {
+        padding-right: 0 !important;
+    }
+}
+
+html.dark-mode {
+    body.task-mail.action-none #layout-list > .header {
+        .sogo-batch-master-wrap:hover {
+            background-color: @sogo-dm-hover;
+        }
+
+        .sogo-batch-count {
+            background-color: @sogo-dm-teal-soft;
+            color: @sogo-dm-teal-accent;
+        }
+
+        .sogo-batch-btn {
+            color: @sogo-dm-text-secondary;
+
+            &:hover {
+                background-color: @sogo-dm-hover;
+                color: #ffffff;
+            }
+
+            &.is-delete:hover {
+                background-color: rgba(239, 68, 68, 0.18);
+                color: #fca5a5;
+            }
+        }
+    }
+
+    body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button {
+        border-color: @sogo-dm-border;
+        color: @sogo-dm-text !important;
+
+        &:hover {
+            background-color: @sogo-dm-hover !important;
+            border-color: lighten(@sogo-dm-border, 8%);
+        }
+    }
+
+    #messagelist > tbody > tr > td.flags span.flag {
+        &:hover {
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+
+        &.unflagged:before {
+            color: @sogo-dm-text-muted;
+            opacity: 0.42;
+        }
+
+        &.flagged:before {
+            color: #fbbf24 !important;
+            opacity: 1;
+        }
+    }
+
+    @media screen and (min-width: 769px) {
+        body.task-mail.action-none #messagelist > tbody > tr {
+            border-bottom-color: @sogo-dm-border-subtle;
+
+            & > td.subject {
+                span.sogo-snippet,
+                span.sogo-row-attach {
+                    color: @sogo-dm-text-muted;
+                }
+            }
+
+            &.sogo-thread-last {
+                border-bottom-color: @sogo-dm-border;
+            }
+        }
+    }
+}
+
+@media screen and (max-width: 768px) {
+    body.task-mail.action-none #messagelist > tbody > tr {
+        display: flex;
+        align-items: center;
+        position: relative;
+
+        & > td.selection {
+            flex: 0 0 30px !important;
+            width: 30px !important;
+            min-width: 30px !important;
+            max-width: 30px !important;
+            padding: 0 0 0 6px !important;
+        }
+
+        & > td.subject {
+            flex: 1 1 auto !important;
+            width: auto !important;
+            min-width: 0;
+            padding-right: 34px !important;
+
+            span.sogo-snippet {
+                display: block;
+                width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 0.8rem;
+                color: @sogo-text-muted;
+                margin-top: 1px;
+            }
+
+            span.sogo-row-attach {
+                display: none;
+            }
+        }
+
+        & > td.flags {
+            position: absolute;
+            right: 4px;
+            bottom: 6px;
+            width: 28px !important;
+            padding: 0 !important;
+        }
+    }
+
+    html.dark-mode body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-snippet {
+        color: @sogo-dm-text-muted;
+    }
+
+    body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap {
+        width: 26px;
+        height: 26px;
+    }
+}

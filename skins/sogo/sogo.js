@@ -12,7 +12,7 @@
         document.cookie = 'rc_skin=sogo;path=/;max-age=31536000;samesite=lax';
     } catch (e) { /* ignore */ }
 
-    // Gmail-inspired thread indentation, reply count pills, and flicker-free hover sync
+    // Gmail-inspired thread indentation, cross-folder count badges, 1-line snippet + attachment chips, and hover sync
     function patchThreadList() {
         var rc = window.rcmail;
         if (!rc || rc._sogoThreadPatched) {
@@ -33,6 +33,9 @@
             }
             var rows = tbody.children;
             var rcRows = rc.message_list && rc.message_list.rows ? rc.message_list.rows : {};
+            var convMap = (rc.env && rc.env.satek_conv_list && typeof rc.env.satek_conv_list === 'object')
+                ? rc.env.satek_conv_list
+                : null;
             var curRoot = null;
             var curCount = 0;
             var lastChild = null;
@@ -52,6 +55,77 @@
                 return wrap;
             }
 
+            function syncRowInlineMeta(tr, subjCell, isRoot) {
+                if (!tr || !subjCell) {
+                    return null;
+                }
+                var uid = tr.uid;
+                var meta = (convMap && uid !== undefined && uid !== null) ? (convMap[String(uid)] || null) : null;
+                var fromto = subjCell.querySelector('span.fromto');
+                var wrap = ensureSenderWrap(subjCell, fromto);
+
+                if (fromto) {
+                    if (isRoot && meta && meta.participants_text) {
+                        if (fromto.dataset.sogoOrigHtml === undefined) {
+                            fromto.dataset.sogoOrigHtml = fromto.innerHTML;
+                        }
+                        if (fromto.textContent !== meta.participants_text) {
+                            fromto.textContent = meta.participants_text;
+                            fromto.setAttribute('title', meta.participants_text);
+                        }
+                    } else if (fromto.dataset.sogoOrigHtml !== undefined && (!meta || !meta.participants_text)) {
+                        fromto.innerHTML = fromto.dataset.sogoOrigHtml;
+                    }
+                }
+
+                // 1-line PREVIEW snippet right after subject link
+                var subjSpan = subjCell.querySelector('span.subject');
+                var snipEl = subjCell.querySelector('span.sogo-snippet');
+                var snippetText = (meta && meta.snippet) ? String(meta.snippet) : '';
+                if (snippetText && subjSpan) {
+                    if (!snipEl) {
+                        snipEl = document.createElement('span');
+                        snipEl.className = 'sogo-snippet';
+                        subjSpan.insertAdjacentElement('afterend', snipEl);
+                    }
+                    var formattedSnip = '\u00A0\u2014\u00A0' + snippetText;
+                    if (snipEl.textContent !== formattedSnip) {
+                        snipEl.textContent = formattedSnip;
+                    }
+                    tr.classList.add('sogo-has-snippet');
+                } else {
+                    if (snipEl && snipEl.parentNode) {
+                        snipEl.parentNode.removeChild(snipEl);
+                    }
+                    tr.classList.remove('sogo-has-snippet');
+                }
+
+                // Right-aligned paperclip chip mirrored cleanly from td.flags > span.attachment > span
+                var flagAttInner = tr.querySelector('td.flags > span.attachment > span');
+                var attachChip = subjCell.querySelector('span.sogo-row-attach');
+                var dateSpan = subjCell.querySelector('span.date');
+                if (flagAttInner) {
+                    if (!attachChip) {
+                        attachChip = document.createElement('span');
+                        attachChip.className = 'sogo-row-attach';
+                        attachChip.setAttribute('aria-hidden', 'true');
+                        if (dateSpan && dateSpan.parentNode === subjCell) {
+                            subjCell.insertBefore(attachChip, dateSpan);
+                        } else {
+                            subjCell.appendChild(attachChip);
+                        }
+                    }
+                    var attTitle = flagAttInner.getAttribute('title') || '';
+                    if (attTitle) {
+                        attachChip.setAttribute('title', attTitle);
+                    }
+                } else if (attachChip && attachChip.parentNode) {
+                    attachChip.parentNode.removeChild(attachChip);
+                }
+
+                return { meta: meta, wrap: wrap, fromto: fromto };
+            }
+
             function finalizeGroup() {
                 if (lastChild) {
                     lastChild.classList.add('sogo-thread-last');
@@ -60,8 +134,18 @@
                     var subjCell = curRoot.querySelector('td.subject');
                     var fromto = subjCell && subjCell.querySelector('span.fromto');
                     var wrap = ensureSenderWrap(subjCell, fromto);
+                    var uid = curRoot.uid;
+                    var rowObj = (uid !== undefined && rcRows[uid]) ? rcRows[uid] : null;
+                    var meta = (convMap && uid !== undefined && uid !== null) ? (convMap[String(uid)] || null) : null;
+                    var badgeCount = curCount;
+                    if (meta && typeof meta.total_count === 'number') {
+                        badgeCount = Math.max(curCount, meta.total_count);
+                    } else if (rowObj && rowObj.has_children) {
+                        badgeCount = Math.max(curCount, 1 + Number(rowObj.has_children));
+                    }
+
                     var existing = subjCell && subjCell.querySelector('.sogo-thread-count');
-                    if (curCount > 1 && wrap) {
+                    if (badgeCount > 1 && wrap) {
                         if (!existing) {
                             existing = document.createElement('span');
                             existing.className = 'sogo-thread-count';
@@ -69,7 +153,7 @@
                         if (existing.parentNode !== wrap || existing.previousElementSibling !== fromto) {
                             wrap.appendChild(existing);
                         }
-                        existing.textContent = String(curCount);
+                        existing.textContent = String(badgeCount);
                     } else if (existing && existing.parentNode) {
                         existing.parentNode.removeChild(existing);
                     }
@@ -83,13 +167,11 @@
                 }
                 tr.classList.remove('sogo-thread-child', 'sogo-thread-last');
                 var rowSubj = tr.querySelector('td.subject');
-                var rowFromto = rowSubj && rowSubj.querySelector('span.fromto');
-                if (rowSubj && rowFromto) {
-                    ensureSenderWrap(rowSubj, rowFromto);
-                }
                 var uid = tr.uid;
                 var rowObj = (uid !== undefined && rcRows[uid]) ? rcRows[uid] : null;
                 var depth = rowObj ? (rowObj.depth || 0) : (tr.querySelector('td.subject[style*="padding-left"]') ? 1 : 0);
+
+                syncRowInlineMeta(tr, rowSubj, depth <= 0);
 
                 if (depth > 0) {
                     tr.classList.add('sogo-thread-child');
@@ -479,18 +561,484 @@
         setTimeout(syncLoginFields, 60);
     }
 
+    function gmailWorkspaceLabels() {
+        var lang = (document.documentElement.getAttribute('lang') || navigator.language || 'vi').toLowerCase();
+        if (lang.indexOf('vi') === 0) {
+            return {
+                backToList: 'Quay lại danh sách',
+                selectedPrefix: 'Đã chọn',
+                selectAll: 'Chọn tất cả',
+                deselect: 'Bỏ chọn',
+                del: 'Xóa',
+                archive: 'Lưu trữ',
+                junk: 'Báo spam',
+                markRead: 'Đánh dấu đã đọc',
+                markUnread: 'Đánh dấu chưa đọc',
+                more: 'Thêm thao tác'
+            };
+        }
+        return {
+            backToList: 'Back to list',
+            selectedPrefix: 'Selected',
+            selectAll: 'Select all',
+            deselect: 'Deselect',
+            del: 'Delete',
+            archive: 'Archive',
+            junk: 'Mark as spam',
+            markRead: 'Mark as read',
+            markUnread: 'Mark as unread',
+            more: 'More actions'
+        };
+    }
+
+    function initGmailWorkspace(body) {
+        if (!body || !body.classList.contains('task-mail') || !body.classList.contains('action-none')) {
+            return;
+        }
+        if (window.location.search.indexOf('_extwin=1') !== -1 || body.dataset.sogoGmailWorkspaceInit) {
+            return;
+        }
+        body.dataset.sogoGmailWorkspaceInit = '1';
+
+        var labels = gmailWorkspaceLabels();
+        var rc = window.rcmail;
+
+        // 1. Single-Owner Reading Stage controller (List Stage <-> Full-Width Reading Stage)
+        function syncStageState(isReading) {
+            var next = !!isReading;
+            body.classList.toggle('sogo-stage-reading', next);
+            if (typeof syncBatchSelectionBar === 'function') {
+                syncBatchSelectionBar();
+            }
+        }
+
+        function returnToListStage() {
+            if (!rc) {
+                syncStageState(false);
+                return;
+            }
+            if (rc.preview_timer) {
+                clearTimeout(rc.preview_timer);
+                rc.preview_timer = null;
+            }
+            if (typeof rc.show_contentframe === 'function') {
+                rc.show_contentframe(false);
+            } else {
+                syncStageState(false);
+            }
+            if (rc.message_list && typeof rc.message_list.clear_selection === 'function') {
+                rc.message_list.clear_selection();
+                syncBatchSelectionBar();
+            }
+            if (rc.message_list && typeof rc.message_list.focus === 'function') {
+                setTimeout(function () {
+                    try { rc.message_list.focus(); } catch (e) { /* ignore */ }
+                }, 20);
+            }
+        }
+
+        // Expose stage helper safely so nested reading iframe Esc handler delegates directly
+        window.__satekReturnToMailList = returnToListStage;
+
+        if (rc && !rc._sogoStageWrapped && typeof rc.show_contentframe === 'function') {
+            rc._sogoStageWrapped = true;
+            var origShowContentFrame = rc.show_contentframe;
+            rc.show_contentframe = function (show) {
+                var ret = origShowContentFrame.apply(this, arguments);
+                syncStageState(!!show);
+                return ret;
+            };
+        }
+
+        function suppressPreviewBriefly(ms) {
+            window.__satekSuppressPreviewUntil = Date.now() + (ms || 700);
+            if (rc && rc.preview_timer) {
+                clearTimeout(rc.preview_timer);
+                rc.preview_timer = null;
+            }
+        }
+
+        function wrapPreviewGuard() {
+            rc = window.rcmail;
+            if (!rc) {
+                return;
+            }
+            if (!rc._sogoPreviewGuarded && typeof rc.msglist_get_preview === 'function') {
+                rc._sogoPreviewGuarded = true;
+                var origGetPreview = rc.msglist_get_preview;
+                rc.msglist_get_preview = function () {
+                    var selLen = (this.message_list && this.message_list.selection) ? this.message_list.selection.length : 0;
+                    if (Date.now() < (window.__satekSuppressPreviewUntil || 0) || selLen > 1) {
+                        return false;
+                    }
+                    return origGetPreview.apply(this, arguments);
+                };
+            }
+            if (!rc._sogoStageWrapped && typeof rc.show_contentframe === 'function') {
+                rc._sogoStageWrapped = true;
+                var origSCF = rc.show_contentframe;
+                rc.show_contentframe = function (show) {
+                    var ret = origSCF.apply(this, arguments);
+                    syncStageState(!!show);
+                    return ret;
+                };
+            }
+        }
+        wrapPreviewGuard();
+
+        // Sync stage from #messagecontframe loads (prevents stale reading state if frame blanks/navigates)
+        var contentFrame = document.getElementById('messagecontframe');
+        if (contentFrame && !contentFrame.dataset.sogoLoadBound) {
+            contentFrame.dataset.sogoLoadBound = '1';
+            contentFrame.addEventListener('load', function () {
+                try {
+                    var href = contentFrame.contentWindow && contentFrame.contentWindow.location
+                        ? String(contentFrame.contentWindow.location.href || '')
+                        : '';
+                    var active = href.indexOf('_action=preview') !== -1 || href.indexOf('_action=show') !== -1;
+                    syncStageState(active);
+                } catch (e) { /* cross-origin ignore */ }
+            });
+        }
+
+        // 2. Desktop & Mobile Back-to-List button in #layout-content > .header
+        var backBtn = document.querySelector('#layout-content > .header > a.back-list-button');
+        if (backBtn) {
+            backBtn.setAttribute('title', labels.backToList);
+            backBtn.setAttribute('aria-label', labels.backToList);
+            var innerSpan = backBtn.querySelector('span.inner');
+            if (innerSpan) {
+                innerSpan.textContent = labels.backToList;
+            }
+            backBtn.addEventListener('click', function (e) {
+                if (window.innerWidth > 768) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    returnToListStage();
+                }
+            });
+        }
+
+        // Escape key on Reading Stage exits back to List Stage without page reload
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || !body.classList.contains('sogo-stage-reading')) {
+                return;
+            }
+            var active = document.activeElement;
+            if (active && (active.matches('input, textarea, select') || active.isContentEditable)) {
+                return;
+            }
+            if (document.querySelector('.popupmenu.show, .popupmenu:not(.hidden)[style*="display: block"], .ui-dialog:visible, .popover:visible')) {
+                return;
+            }
+            e.preventDefault();
+            returnToListStage();
+        });
+
+        // 3. Permanent Non-Navigation Click Guard on #messagelist (checkboxes, stars, thread arrows, hover menu)
+        var msgTable = document.getElementById('messagelist');
+        var listScroller = msgTable ? msgTable.closest('.scroller, #layout-list') : null;
+        if (msgTable && !msgTable.dataset.sogoClickGuardBound) {
+            msgTable.dataset.sogoClickGuardBound = '1';
+
+            var guardNonNavEvent = function (e) {
+                wrapPreviewGuard();
+                var target = e.target;
+                if (!target || !target.closest) {
+                    return;
+                }
+                var hoverMenu = target.closest('.listing-hover-menu');
+                var selCell = target.closest('td.selection');
+                var flagCell = target.closest('td.flags');
+                var thrCell = target.closest('td.threads');
+
+                if (hoverMenu) {
+                    suppressPreviewBriefly(750);
+                    return;
+                }
+
+                if (selCell) {
+                    suppressPreviewBriefly(750);
+                    if (rc && rc.message_list) {
+                        rc.message_list.multi_selecting = true;
+                        setTimeout(function () {
+                            if (rc && rc.message_list) {
+                                rc.message_list.multi_selecting = false;
+                            }
+                        }, 0);
+                    }
+                    return;
+                }
+
+                if (flagCell) {
+                    suppressPreviewBriefly(750);
+                    var directFlag = target.closest('.flag');
+                    if (e.type === 'mousedown' || e.type === 'mouseup' || e.type === 'touchend') {
+                        if (!directFlag) {
+                            e.stopPropagation();
+                        }
+                    } else if (e.type === 'click' && !directFlag) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        var fl = flagCell.querySelector('.flag');
+                        if (fl) {
+                            fl.click();
+                        }
+                    }
+                    return;
+                }
+
+                if (thrCell) {
+                    suppressPreviewBriefly(600);
+                    var expando = target.closest('[id^="rcmexpando"]');
+                    if (!expando && (e.type === 'mousedown' || e.type === 'mouseup' || e.type === 'click')) {
+                        e.stopPropagation();
+                    }
+                    return;
+                }
+
+                // Normal row click outside controls -> clear suppression immediately so 1-click opens email cleanly
+                if (e.type === 'mousedown' || e.type === 'mouseup' || e.type === 'click') {
+                    window.__satekSuppressPreviewUntil = 0;
+                    if (rc && rc.message_list) {
+                        rc.message_list.multi_selecting = false;
+                    }
+                }
+            };
+
+            ['mousedown', 'mouseup', 'click', 'change', 'touchend'].forEach(function (evName) {
+                msgTable.addEventListener(evName, guardNonNavEvent, true);
+            });
+            if (listScroller && listScroller !== msgTable) {
+                ['mousedown', 'click'].forEach(function (evName) {
+                    listScroller.addEventListener(evName, function (e) {
+                        if (e.target && e.target.closest && e.target.closest('.listing-hover-menu')) {
+                            suppressPreviewBriefly(750);
+                        }
+                    }, true);
+                });
+            }
+        }
+
+        // 4. Gmail Contextual Batch Action Bar inside #layout-list > .header
+        var listHeader = document.querySelector('#layout-list > .header');
+        var masterCheck = null;
+        var batchCountEl = null;
+        var batchArchiveBtn = null;
+        var batchJunkBtn = null;
+
+        function hasToolbarButton(selector) {
+            return !!document.querySelector('#layout-content > .header > ul#toolbar-menu ' + selector);
+        }
+
+        function triggerToolbarCommand(cmd, prop, fallbackSelector) {
+            if (rc && typeof rc.command === 'function' && rc.commands && rc.commands[cmd]) {
+                rc.command(cmd, prop);
+                return;
+            }
+            if (fallbackSelector) {
+                var btn = document.querySelector('#layout-content > .header > ul#toolbar-menu ' + fallbackSelector);
+                if (btn && !btn.classList.contains('disabled')) {
+                    btn.click();
+                }
+            }
+        }
+
+        function runBatchSelectToggle(selectAll) {
+            suppressPreviewBriefly(750);
+            if (rc && rc.message_list) {
+                rc.message_list.multi_selecting = true;
+                setTimeout(function () {
+                    if (rc && rc.message_list) {
+                        rc.message_list.multi_selecting = false;
+                    }
+                }, 0);
+            }
+            if (rc && typeof rc.command === 'function') {
+                rc.command(selectAll ? 'select-all' : 'select-none', selectAll ? 'page' : undefined);
+            }
+            syncBatchSelectionBar();
+        }
+
+        if (listHeader && !listHeader.querySelector('.sogo-list-batch-bar')) {
+            var batchBar = document.createElement('div');
+            batchBar.className = 'sogo-list-batch-bar';
+            batchBar.innerHTML =
+                '<label class="sogo-batch-master-wrap" title="' + escapeHtml(labels.selectAll) + '">' +
+                    '<input type="checkbox" class="sogo-batch-master" aria-label="' + escapeHtml(labels.selectAll) + '">' +
+                '</label>' +
+                '<div class="sogo-batch-actions">' +
+                    '<span class="sogo-batch-count"></span>' +
+                    '<button type="button" class="sogo-batch-btn is-delete" data-batch="delete" title="' + escapeHtml(labels.del) + '" aria-label="' + escapeHtml(labels.del) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-archive" data-batch="archive" title="' + escapeHtml(labels.archive) + '" aria-label="' + escapeHtml(labels.archive) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-junk" data-batch="junk" title="' + escapeHtml(labels.junk) + '" aria-label="' + escapeHtml(labels.junk) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-markread" data-batch="mark-read" title="' + escapeHtml(labels.markRead) + '" aria-label="' + escapeHtml(labels.markRead) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-markunread" data-batch="mark-unread" title="' + escapeHtml(labels.markUnread) + '" aria-label="' + escapeHtml(labels.markUnread) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-more" data-batch="more" data-popup="message-menu" data-popup-pos="bottom" title="' + escapeHtml(labels.more) + '" aria-label="' + escapeHtml(labels.more) + '"></button>' +
+                    '<button type="button" class="sogo-batch-btn is-clear" data-batch="clear" title="' + escapeHtml(labels.deselect) + '" aria-label="' + escapeHtml(labels.deselect) + '"></button>' +
+                '</div>';
+
+            var backSidebarBtn = listHeader.querySelector('a.back-sidebar-button');
+            if (backSidebarBtn && backSidebarBtn.nextSibling) {
+                listHeader.insertBefore(batchBar, backSidebarBtn.nextSibling);
+            } else {
+                listHeader.insertBefore(batchBar, listHeader.firstChild);
+            }
+
+            masterCheck = batchBar.querySelector('.sogo-batch-master');
+            batchCountEl = batchBar.querySelector('.sogo-batch-count');
+            batchArchiveBtn = batchBar.querySelector('[data-batch="archive"]');
+            batchJunkBtn = batchBar.querySelector('[data-batch="junk"]');
+            var batchMoreBtn = batchBar.querySelector('[data-batch="more"]');
+            if (batchMoreBtn && window.UI && typeof window.UI.popup_init === 'function' && document.getElementById('message-menu')) {
+                window.UI.popup_init(batchMoreBtn);
+            }
+
+            masterCheck.addEventListener('change', function () {
+                runBatchSelectToggle(!!masterCheck.checked);
+            });
+
+            batchBar.addEventListener('click', function (e) {
+                var btn = e.target && e.target.closest ? e.target.closest('[data-batch]') : null;
+                if (!btn) {
+                    return;
+                }
+                var act = btn.getAttribute('data-batch');
+                if (act === 'more') {
+                    return; // Handled directly by UI.popup_init popover on data-popup="message-menu"
+                }
+                e.preventDefault();
+                e.stopPropagation();
+                if (act === 'delete') {
+                    triggerToolbarCommand('delete', undefined, 'a.delete');
+                } else if (act === 'archive') {
+                    var archBtn = document.querySelector('#layout-content > .header > ul#toolbar-menu a.archive');
+                    if (archBtn && !archBtn.classList.contains('disabled')) {
+                        archBtn.click();
+                    } else {
+                        triggerToolbarCommand('plugin.archive', undefined, 'a.archive');
+                    }
+                } else if (act === 'junk') {
+                    var junkBtn = document.querySelector('#layout-content > .header > ul#toolbar-menu a.junk');
+                    if (junkBtn && !junkBtn.classList.contains('disabled')) {
+                        junkBtn.click();
+                    } else {
+                        triggerToolbarCommand('markasjunk', undefined, 'a.junk');
+                    }
+                } else if (act === 'mark-read') {
+                    triggerToolbarCommand('mark', 'read', 'a.read');
+                } else if (act === 'mark-unread') {
+                    triggerToolbarCommand('mark', 'unread', 'a.unread');
+                } else if (act === 'clear') {
+                    runBatchSelectToggle(false);
+                }
+            });
+        }
+
+        function syncBatchSelectionBar() {
+            rc = window.rcmail;
+            var ml = rc && rc.message_list ? rc.message_list : null;
+            var selCount = (ml && Array.isArray(ml.selection)) ? ml.selection.length : 0;
+            var totalRows = (ml && typeof ml.rowcount === 'number') ? ml.rowcount : 0;
+            var readingActive = body.classList.contains('sogo-stage-reading');
+
+            body.classList.toggle('sogo-list-has-selection', selCount > 0 && !readingActive);
+            if (batchCountEl) {
+                batchCountEl.textContent = selCount > 0 ? (labels.selectedPrefix + ' ' + selCount) : '';
+            }
+            if (masterCheck) {
+                masterCheck.disabled = (totalRows === 0);
+                masterCheck.checked = (totalRows > 0 && selCount >= totalRows);
+                masterCheck.indeterminate = (selCount > 0 && selCount < totalRows);
+            }
+            if (batchArchiveBtn) {
+                batchArchiveBtn.style.display = hasToolbarButton('a.archive') ? '' : 'none';
+            }
+            if (batchJunkBtn) {
+                batchJunkBtn.style.display = hasToolbarButton('a.junk') ? '' : 'none';
+            }
+        }
+
+        // Guard select-all dropdown menu so selecting all on a 1-row folder stays on List Stage
+        var listSelectMenu = document.getElementById('listselect-menu');
+        if (listSelectMenu && !listSelectMenu.dataset.sogoGuarded) {
+            listSelectMenu.dataset.sogoGuarded = '1';
+            listSelectMenu.addEventListener('click', function () {
+                suppressPreviewBriefly(750);
+                if (rc && rc.message_list) {
+                    rc.message_list.multi_selecting = true;
+                    setTimeout(function () {
+                        if (rc && rc.message_list) {
+                            rc.message_list.multi_selecting = false;
+                        }
+                        syncBatchSelectionBar();
+                    }, 0);
+                }
+            }, true);
+        }
+
+        function bindListListeners() {
+            rc = window.rcmail;
+            wrapPreviewGuard();
+            if (rc && rc.message_list && !rc.message_list._sogoSelBound && typeof rc.message_list.addEventListener === 'function') {
+                rc.message_list._sogoSelBound = true;
+                rc.message_list.addEventListener('select', syncBatchSelectionBar);
+            }
+            syncBatchSelectionBar();
+        }
+
+        if (rc && typeof rc.addEventListener === 'function') {
+            rc.addEventListener('init', bindListListeners);
+            rc.addEventListener('listupdate', function () {
+                bindListListeners();
+                if (!rc.preview_id) {
+                    syncStageState(false);
+                }
+            });
+            rc.addEventListener('selectfolder', function () {
+                syncStageState(false);
+                setTimeout(syncBatchSelectionBar, 0);
+            });
+        }
+        bindListListeners();
+    }
+
     function initSogoSkin() {
         patchThreadList();
         var html = document.documentElement;
         var body = document.body;
 
-        if (!body || html.classList.contains('iframe')) {
+        if (!body) {
+            return;
+        }
+        if (html.classList.contains('iframe')) {
+            // Allow Escape inside #messagecontframe to exit Full Reading Stage smoothly
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'Escape') {
+                    return;
+                }
+                var active = document.activeElement;
+                if (active && (active.matches('input, textarea, select') || active.isContentEditable)) {
+                    return;
+                }
+                if (document.querySelector('.satek-cv-more-menu, .satek-cv-composer')) {
+                    return;
+                }
+                try {
+                    if (window.parent && window.parent !== window && typeof window.parent.__satekReturnToMailList === 'function') {
+                        e.preventDefault();
+                        window.parent.__satekReturnToMailList();
+                    }
+                } catch (err) { /* ignore cross-origin */ }
+            });
             return;
         }
         if (body.classList.contains('task-login')) {
             enhanceSatekLogin();
             return;
         }
+
+        initGmailWorkspace(body);
 
         var layoutMenu = document.getElementById('layout-menu');
         var sidebar = document.querySelector('#layout-sidebar:not(.sidebar-right)');

@@ -1,18 +1,23 @@
 <?php
 
+require_once __DIR__ . '/ThreadGroupingPolicy.php';
+
 /**
  * Cross-folder Gmail-style conversation resolver for Roundcube + Dovecot IMAP.
  *
  * Traces related messages across INBOX <-> Sent (and Archive when active)
  * using RFC5322 Message-ID / In-Reply-To / References headers, deduplicates
  * self-copies sharing Message-ID, attaches cleaned Dovecot PREVIEW snippets,
- * and restores the active IMAP folder cleanly.
+ * enforces SatekThreadGroupingPolicy on fallback & thread trees, and restores
+ * the active IMAP folder cleanly.
  */
 class SatekConversationResolver
 {
     public const MAX_THREAD_MESSAGES = 50;
     private const MAX_SEARCH_TERMS = 10;
-    private const SUBJECT_FALLBACK_DAYS = 14;
+    private const SUBJECT_FALLBACK_DAYS = SatekThreadGroupingPolicy::SUBJECT_FALLBACK_DAYS;
+    private const MAX_LIST_PEER_UIDS = 200;
+    private const MAX_LIST_NEWER_PREVIEWS = 25;
 
     /** @var rcmail */
     private $rc;
@@ -200,6 +205,380 @@ class SatekConversationResolver
     }
 
     /**
+     * Enrich the visible mailbox page with cross-folder conversation counts,
+     * Gmail participant summaries, single-line PREVIEW snippets, and Dovecot
+     * tree-split corrections via SatekThreadGroupingPolicy (budget < 150ms/page).
+     *
+     * @param array<int, object> $headers Mutable list of rcube_message_header objects
+     * @return array<string, array<string, mixed>> Map keyed by row UID (or "uid-folder")
+     */
+    public function enrichMessageList(string $mbox, array &$headers): array
+    {
+        if (empty($headers) || !$this->storage->check_connection()) {
+            return [];
+        }
+
+        $origFolder = $this->storage->get_folder();
+        try {
+            $special = $this->detectSpecialFolders();
+            $trashMbox = $special['trash'];
+            $junkMbox = $special['junk'];
+            $draftsMbox = $special['drafts'];
+            $sentMbox = $special['sent'];
+            $isNonConversationalFolder = ($mbox === ''
+                || ($trashMbox !== '' && $mbox === $trashMbox)
+                || ($junkMbox !== '' && $mbox === $junkMbox)
+                || ($draftsMbox !== '' && $mbox === $draftsMbox));
+
+            $uidsByFolder = [];
+            $policyByIndex = [];
+            $minTs = PHP_INT_MAX;
+            $maxTs = 0;
+
+            foreach ($headers as $idx => $h) {
+                if (!is_object($h) || empty($h->uid) || empty($h->size)) {
+                    continue;
+                }
+                $folder = (string) ($h->folder ?? $mbox);
+                $uid = (int) $h->uid;
+                $uidsByFolder[$folder][$uid] = $uid;
+                $policy = $this->toPolicyArray($h);
+                $policyByIndex[$idx] = $policy;
+                if ($policy['timestamp'] > 0) {
+                    $minTs = min($minTs, $policy['timestamp']);
+                    $maxTs = max($maxTs, $policy['timestamp']);
+                }
+            }
+
+            if (empty($policyByIndex)) {
+                return [];
+            }
+
+            // 1. Single-batch Dovecot PREVIEW fetch per rendered folder (typically 1 roundtrip)
+            $previewsByFolder = [];
+            foreach ($uidsByFolder as $folder => $uidSet) {
+                $batch = array_values($uidSet);
+                if (count($batch) > 100) {
+                    $batch = array_slice($batch, 0, 100);
+                }
+                $previewsByFolder[$folder] = $this->fetchPreviews($folder, $batch);
+            }
+
+            $selfEmails = $this->getSelfEmailSet();
+
+            // 2. Audit Dovecot THREAD=REFS tree children and detach unrelated Subject-fallback merges
+            $groups = [];
+            $currentGroupIdx = -1;
+            $hadVisibleChildren = [];
+            $validChildCounts = [];
+            $validUnreadCounts = [];
+            $validFlaggedCounts = [];
+
+            foreach ($headers as $idx => $h) {
+                if (!isset($policyByIndex[$idx])) {
+                    continue;
+                }
+                $depth = (int) ($h->depth ?? 0);
+                $detached = false;
+
+                if ($depth > 0 && $currentGroupIdx >= 0 && !$isNonConversationalFolder) {
+                    $curGroup = $groups[$currentGroupIdx];
+                    $rootIdx = $curGroup['root_idx'];
+                    $hadVisibleChildren[$rootIdx] = true;
+
+                    $linked = false;
+                    foreach ($curGroup['indices'] as $memberIdx) {
+                        $eval = SatekThreadGroupingPolicy::evaluatePair(
+                            $policyByIndex[$memberIdx],
+                            $policyByIndex[$idx],
+                            $selfEmails,
+                            self::SUBJECT_FALLBACK_DAYS
+                        );
+                        if (!empty($eval['merge'])) {
+                            $linked = true;
+                            break;
+                        }
+                    }
+
+                    if ($linked) {
+                        $validChildCounts[$rootIdx] = ($validChildCounts[$rootIdx] ?? 0) + 1;
+                        $flags = array_change_key_case((array) ($h->flags ?? []), CASE_UPPER);
+                        if (empty($flags['SEEN'])) {
+                            $validUnreadCounts[$rootIdx] = ($validUnreadCounts[$rootIdx] ?? 0) + 1;
+                        }
+                        if (!empty($flags['FLAGGED'])) {
+                            $validFlaggedCounts[$rootIdx] = ($validFlaggedCounts[$rootIdx] ?? 0) + 1;
+                        }
+                        $groups[$currentGroupIdx]['indices'][] = $idx;
+                        continue;
+                    }
+
+                    // Detach false-merged child cleanly so Roundcube renders it as an independent root
+                    $h->depth = 0;
+                    $h->parent_uid = 0;
+                    $detached = true;
+                }
+
+                $currentGroupIdx = count($groups);
+                $groups[] = [
+                    'root_idx' => $idx,
+                    'indices' => [$idx],
+                    'detached' => $detached,
+                ];
+            }
+
+            // Recompute parent child counts ONLY for threads whose children were visible on this page
+            foreach ($hadVisibleChildren as $rIdx => $_) {
+                $rootHdr = $headers[$rIdx];
+                $rootHdr->has_children = $validChildCounts[$rIdx] ?? 0;
+                $rootHdr->unread_children = $validUnreadCounts[$rIdx] ?? 0;
+                $rootHdr->flagged_children = $validFlaggedCounts[$rIdx] ?? 0;
+            }
+
+            // 3. One bounded batch peer-folder header lookup (INBOX <-> Sent) in <= 1 RTT
+            $peerFolder = '';
+            if (!$isNonConversationalFolder) {
+                if ($sentMbox !== '' && $mbox === $sentMbox) {
+                    $peerFolder = 'INBOX';
+                } elseif ($sentMbox !== '' && $mbox !== $sentMbox) {
+                    $peerFolder = $sentMbox;
+                }
+            }
+
+            $peerHeaders = [];
+            $peerPolicies = [];
+            $peerPreviews = [];
+            if ($peerFolder !== '' && $peerFolder !== $mbox && $minTs < PHP_INT_MAX) {
+                $peerHeaders = $this->fetchRecentPeerHeaders($peerFolder, $minTs);
+                foreach ($peerHeaders as $pUid => $pHdr) {
+                    $peerPolicies[$pUid] = $this->toPolicyArray($pHdr);
+                }
+            }
+
+            // 4. Match peer headers against each group in RAM and track newer peer previews
+            $groupPeers = [];
+            $newerPeerUids = [];
+
+            foreach ($groups as $gIdx => $g) {
+                $rIdx = $g['root_idx'];
+                $groupMsgIds = [];
+                $groupLatestTs = 0;
+
+                foreach ($g['indices'] as $mIdx) {
+                    $pol = $policyByIndex[$mIdx];
+                    if ($pol['message_id'] !== '') {
+                        $groupMsgIds[$pol['message_id']] = true;
+                    }
+                    $groupLatestTs = max($groupLatestTs, (int) $pol['timestamp']);
+                }
+
+                $matchedPeers = [];
+                foreach ($peerPolicies as $pUid => $pPol) {
+                    $pMid = $pPol['message_id'];
+                    if ($pMid !== '' && isset($groupMsgIds[$pMid])) {
+                        continue; // Copy of identical Message-ID already in current folder
+                    }
+
+                    $matched = false;
+                    foreach ($g['indices'] as $mIdx) {
+                        $eval = SatekThreadGroupingPolicy::evaluatePair(
+                            $policyByIndex[$mIdx],
+                            $pPol,
+                            $selfEmails,
+                            self::SUBJECT_FALLBACK_DAYS
+                        );
+                        if (!empty($eval['merge'])) {
+                            $matched = true;
+                            break;
+                        }
+                    }
+                    if ($matched) {
+                        $matchedPeers[$pUid] = $peerHeaders[$pUid];
+                        if ($pPol['timestamp'] > $groupLatestTs) {
+                            $newerPeerUids[$pUid] = $pUid;
+                        }
+                    }
+                }
+                $groupPeers[$gIdx] = $matchedPeers;
+            }
+
+            if (!empty($newerPeerUids) && $peerFolder !== '') {
+                $fetchList = array_slice(array_values($newerPeerUids), 0, self::MAX_LIST_NEWER_PREVIEWS);
+                $peerPreviews = $this->fetchPreviews($peerFolder, $fetchList);
+            }
+
+            // 5. Build clean map keyed cleanly by UID (and "uid-folder" for cross-folder search)
+            $out = [];
+            $isSentView = ($sentMbox !== '' && $mbox === $sentMbox);
+
+            foreach ($groups as $gIdx => $g) {
+                $rIdx = $g['root_idx'];
+                $rootHdr = $headers[$rIdx];
+                $rootFolder = (string) ($rootHdr->folder ?? $mbox);
+                $visibleCount = count($g['indices']);
+                $collapsedExtra = ($visibleCount === 1 && !empty($rootHdr->has_children)) ? (int) $rootHdr->has_children : 0;
+                $peers = $groupPeers[$gIdx] ?? [];
+                $totalCount = $visibleCount + $collapsedExtra + count($peers);
+
+                // Assemble ordered participants across visible members + matched peers
+                $timeline = [];
+                foreach ($g['indices'] as $mIdx) {
+                    $mh = $headers[$mIdx];
+                    $mPol = $policyByIndex[$mIdx];
+                    $timeline[] = [
+                        'header' => $mh,
+                        'mbox' => (string) ($mh->folder ?? $mbox),
+                        'uid' => (int) $mh->uid,
+                        'ts' => (int) $mPol['timestamp'],
+                        'preview' => $previewsByFolder[(string) ($mh->folder ?? $mbox)][(int) $mh->uid] ?? '',
+                    ];
+                }
+                foreach ($peers as $pUid => $pHdr) {
+                    $timeline[] = [
+                        'header' => $pHdr,
+                        'mbox' => $peerFolder,
+                        'uid' => (int) $pUid,
+                        'ts' => (int) $peerPolicies[$pUid]['timestamp'],
+                        'preview' => $peerPreviews[$pUid] ?? '',
+                    ];
+                }
+                usort($timeline, static function ($a, $b) {
+                    return $a['ts'] <=> $b['ts'];
+                });
+
+                $participantsText = $this->buildParticipantsSummary($timeline, $special, $isSentView);
+                $latestItem = end($timeline);
+                $latestSnippet = $this->cleanSnippet((string) ($latestItem['preview'] ?? ''));
+
+                foreach ($g['indices'] as $pos => $mIdx) {
+                    $mh = $headers[$mIdx];
+                    $mFolder = (string) ($mh->folder ?? $mbox);
+                    $mUid = (int) $mh->uid;
+                    $ownRaw = (string) ($previewsByFolder[$mFolder][$mUid] ?? '');
+                    $ownSnippet = $this->cleanSnippet($ownRaw);
+
+                    // Root row shows latest thread snippet when collapsed or when peer reply is newer
+                    $useSummarySnippet = ($pos === 0 && ($visibleCount === 1 || ($latestItem && $latestItem['mbox'] !== $mFolder)));
+                    $rowSnippet = ($useSummarySnippet && $latestSnippet !== '') ? $latestSnippet : $ownSnippet;
+
+                    $entry = [
+                        'snippet' => $rowSnippet,
+                        'total_count' => $pos === 0 ? $totalCount : 1,
+                        'participants_text' => $pos === 0 ? $participantsText : '',
+                        'has_peer_replies' => ($pos === 0 && !empty($peers)),
+                        'detached' => ($pos === 0 && !empty($g['detached'])),
+                    ];
+
+                    if ($mFolder === $mbox) {
+                        $out[(string) $mUid] = $entry;
+                    }
+                    $out[$mUid . '-' . $mFolder] = $entry;
+                }
+            }
+
+            return $out;
+        } finally {
+            if ($origFolder !== null && $origFolder !== '') {
+                $this->storage->set_folder($origFolder);
+            }
+        }
+    }
+
+    /**
+     * Fetch up to MAX_LIST_PEER_UIDS recent headers from counterpart folder (INBOX <-> Sent).
+     *
+     * @return array<int, object> Keyed by UID
+     */
+    private function fetchRecentPeerHeaders(string $peerFolder, int $minPageTs): array
+    {
+        $conn = $this->storage->conn;
+        $sinceTs = max(86400, $minPageTs - (self::SUBJECT_FALLBACK_DAYS * 86400));
+        $criteria = 'SINCE ' . gmdate('d-M-Y', $sinceTs);
+        if ($this->rc->config->get('skip_deleted')) {
+            $criteria = 'UNDELETED ' . $criteria;
+        }
+
+        $res = $conn->search($peerFolder, $criteria, true);
+        if (!$res || $res->is_error() || $res->is_empty()) {
+            return [];
+        }
+
+        $uids = array_map('intval', $res->get());
+        sort($uids, SORT_NUMERIC);
+        if (count($uids) > self::MAX_LIST_PEER_UIDS) {
+            $uids = array_slice($uids, -self::MAX_LIST_PEER_UIDS);
+        }
+
+        $fetchHdrs = array_merge(['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES'], SatekThreadGroupingPolicy::EXTRA_FETCH_HEADERS);
+        $hdrs = $conn->fetchHeaders($peerFolder, $uids, true, false, $fetchHdrs);
+        if (!is_array($hdrs)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($hdrs as $h) {
+            if (!empty($h->uid)) {
+                $h->folder = $peerFolder;
+                $out[(int) $h->uid] = $h;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Build concise Gmail-style participant summary (e.g. "Hiếu Trần Mạnh, tôi").
+     */
+    private function buildParticipantsSummary(array $timeline, array $special, bool $isSentView): string
+    {
+        $labels = [];
+        $meLabel = $this->label('me');
+
+        foreach ($timeline as $item) {
+            $h = $item['header'];
+            $mbox = (string) ($item['mbox'] ?? '');
+            $charset = !empty($h->charset) ? $h->charset : RCUBE_CHARSET;
+
+            // In Sent folder single-message rows without INBOX replies, show external recipients (To)
+            if ($isSentView && $mbox === ($special['sent'] ?? '') && count($timeline) === 1) {
+                $recips = $this->formatRecipientSummary((string) ($h->to ?? ''), $charset);
+                if (!empty($recips)) {
+                    $firstName = trim((string) ($recips[0]['name'] ?? $recips[0]['email'] ?? ''));
+                    if ($firstName !== '') {
+                        $labels['ext:' . strtolower($firstName)] = $firstName;
+                        continue;
+                    }
+                }
+            }
+
+            $fromList = rcube_mime::decode_address_list((string) ($h->from ?? ''), 3, true, $charset);
+            $sender = reset($fromList);
+            $email = rcube_utils::idn_to_utf8((string) ($sender['mailto'] ?? ''));
+            $name = trim((string) ($sender['name'] ?? ''));
+
+            if ($this->isSelfSender($email, $mbox, $special)) {
+                $key = '__self__';
+                $display = $meLabel;
+            } else {
+                $display = $name !== '' ? $name : ($email !== '' ? $email : '');
+                if ($display === '') {
+                    continue;
+                }
+                $key = 'peer:' . strtolower($email !== '' ? $email : $display);
+            }
+            $labels[$key] = $display;
+        }
+
+        $vals = array_values($labels);
+        if (empty($vals)) {
+            return '';
+        }
+        if (count($vals) <= 3) {
+            return implode(', ', $vals);
+        }
+        return $vals[0] . ', .., ' . end($vals);
+    }
+
+    /**
      * Resolve user's real Sent / Drafts / Archive / Trash / Junk folder names.
      */
     private function detectSpecialFolders(): array
@@ -308,20 +687,21 @@ class SatekConversationResolver
 
     /**
      * Strict fallback for legacy mail lacking References / In-Reply-To headers.
+     * Filtered by pure SatekThreadGroupingPolicy so automated alerts / OTP /
+     * mismatched X-Entity-Ref-ID / self-only sender bridges never false-merge.
      */
     private function searchSubjectFallback(array $folders, object $seedHeader): array
     {
-        $normSubj = $this->normalizeSubject($seedHeader->subject ?? '');
-        if (mb_strlen($normSubj, 'UTF-8') < 6) {
+        $selfEmails = $this->getSelfEmailSet();
+        $seedPolicy = $this->toPolicyArray($seedHeader);
+
+        $elig = SatekThreadGroupingPolicy::isSubjectFallbackEligible($seedPolicy, $selfEmails);
+        if (!$elig['eligible']) {
             return [];
         }
 
-        $seedEmails = $this->extractParticipantEmails($seedHeader);
-        if (empty($seedEmails)) {
-            return [];
-        }
-
-        $seedTs = (int) ($seedHeader->timestamp ?? rcube_utils::strtotime($seedHeader->date ?? ''));
+        $normSubj = SatekThreadGroupingPolicy::normalizeSubject($seedPolicy['subject']);
+        $seedTs = (int) $seedPolicy['timestamp'];
         if ($seedTs <= 0) {
             return [];
         }
@@ -342,6 +722,7 @@ class SatekConversationResolver
 
         $conn = $this->storage->conn;
         $verified = [];
+        $fetchHdrs = array_merge(['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES'], SatekThreadGroupingPolicy::EXTRA_FETCH_HEADERS);
 
         foreach ($folders as $folder) {
             $res = $conn->search($folder, $criteria, true);
@@ -349,21 +730,20 @@ class SatekConversationResolver
                 continue;
             }
             $uids = array_slice(array_map('intval', $res->get()), -40);
-            $hdrs = $conn->fetchHeaders($folder, $uids, true, false, ['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES']);
+            $hdrs = $conn->fetchHeaders($folder, $uids, true, false, $fetchHdrs);
             if (!is_array($hdrs)) {
                 continue;
             }
 
             foreach ($hdrs as $h) {
-                if ($this->normalizeSubject($h->subject ?? '') !== $normSubj) {
-                    continue;
-                }
-                $ts = (int) ($h->timestamp ?? rcube_utils::strtotime($h->date ?? ''));
-                if ($ts > 0 && abs($ts - $seedTs) > self::SUBJECT_FALLBACK_DAYS * 86400) {
-                    continue;
-                }
-                $emails = $this->extractParticipantEmails($h);
-                if (!empty(array_intersect($seedEmails, $emails))) {
+                $candPolicy = $this->toPolicyArray($h);
+                $decision = SatekThreadGroupingPolicy::canLinkBySubjectFallback(
+                    $seedPolicy,
+                    $candPolicy,
+                    $selfEmails,
+                    self::SUBJECT_FALLBACK_DAYS
+                );
+                if (!empty($decision['merge'])) {
                     $verified[$folder][(int) $h->uid] = (int) $h->uid;
                 }
             }
@@ -378,6 +758,7 @@ class SatekConversationResolver
     private function fetchMissing(array $uidsByFolder, array &$seenByFolder, array &$fetchedHeaders, array &$previewsByFolder): void
     {
         $conn = $this->storage->conn;
+        $fetchHdrs = array_merge(['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES'], SatekThreadGroupingPolicy::EXTRA_FETCH_HEADERS);
 
         foreach ($uidsByFolder as $folder => $uids) {
             $missing = [];
@@ -399,7 +780,7 @@ class SatekConversationResolver
                 $missing = array_slice($missing, -100);
             }
 
-            $hdrs = $conn->fetchHeaders($folder, $missing, true, true, ['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES']);
+            $hdrs = $conn->fetchHeaders($folder, $missing, true, true, $fetchHdrs);
             if (is_array($hdrs)) {
                 foreach ($hdrs as $h) {
                     if (!empty($h->uid)) {
@@ -782,21 +1163,12 @@ class SatekConversationResolver
 
     private function hasThreadHeaders(object $header): bool
     {
-        return trim((string) ($header->references ?? '')) !== ''
-            || trim((string) ($header->in_reply_to ?? '')) !== ''
-            || trim((string) ($header->others['in-reply-to'] ?? '')) !== '';
+        return SatekThreadGroupingPolicy::hasThreadHeaders($this->toPolicyArray($header));
     }
 
     private function normalizeMsgId(string $raw): string
     {
-        if ($raw === '' || str_starts_with($raw, 'mid:')) {
-            return '';
-        }
-        if (preg_match('/<([^<>\s]+@[^<>\s]+)>/', $raw, $m)) {
-            return strtolower(trim($m[1]));
-        }
-        $clean = strtolower(trim($raw, " \t\r\n<>"));
-        return str_contains($clean, '@') ? $clean : '';
+        return SatekThreadGroupingPolicy::normalizeMsgId($raw);
     }
 
     private function prioritizeSearchTerms(array $ids, int $limit): array
@@ -838,35 +1210,90 @@ class SatekConversationResolver
 
     private function stripReplyPrefixes(string $subj): string
     {
-        $clean = trim($subj);
-        while (preg_match('/^(?:re|fwd?|aw|tr|trl|sv|vs)\s*(?:\[\d+\])?:\s*(.*)$/iu', $clean, $m)) {
-            $clean = trim($m[1]);
-        }
-        return $clean;
+        return SatekThreadGroupingPolicy::stripReplyPrefixes($subj)['clean'];
     }
 
     private function normalizeSubject(string $raw): string
     {
-        return mb_strtolower($this->stripReplyPrefixes($this->decodeCleanSubject($raw)), 'UTF-8');
+        return SatekThreadGroupingPolicy::normalizeSubject($this->decodeCleanSubject($raw));
     }
 
     private function extractParticipantEmails(object $header): array
     {
-        $emails = [];
         $charset = !empty($header->charset) ? $header->charset : RCUBE_CHARSET;
+        $emails = [];
         foreach ([$header->from ?? '', $header->to ?? '', $header->cc ?? ''] as $raw) {
-            if ($raw === '') {
-                continue;
-            }
-            $list = rcube_mime::decode_address_list($raw, 20, true, $charset);
-            foreach ((array) $list as $item) {
-                $addr = strtolower(trim((string) ($item['mailto'] ?? '')));
-                if ($addr !== '') {
-                    $emails[$addr] = $addr;
-                }
+            foreach ($this->extractAddressesByField((string) $raw, $charset) as $addr) {
+                $emails[$addr] = $addr;
             }
         }
         return array_values($emails);
+    }
+
+    private function extractAddressesByField(string $raw, string $charset): array
+    {
+        if (trim($raw) === '') {
+            return [];
+        }
+        $emails = [];
+        $list = rcube_mime::decode_address_list($raw, 20, true, $charset);
+        foreach ((array) $list as $item) {
+            $addr = strtolower(trim((string) ($item['mailto'] ?? '')));
+            if ($addr !== '') {
+                $emails[$addr] = $addr;
+            }
+        }
+        return array_values($emails);
+    }
+
+    private function extractMsgIdList(array $sources): array
+    {
+        $out = [];
+        foreach ($sources as $raw) {
+            $raw = (string) $raw;
+            if ($raw === '' || str_starts_with($raw, 'mid:')) {
+                continue;
+            }
+            if (preg_match_all('/<?([A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+)>?/', $raw, $m)) {
+                foreach ($m[1] as $match) {
+                    $norm = SatekThreadGroupingPolicy::normalizeMsgId($match);
+                    if ($norm !== '' && strlen($norm) <= 240) {
+                        $out[$norm] = $norm;
+                    }
+                }
+            }
+        }
+        return array_values($out);
+    }
+
+    /**
+     * Convert a Roundcube rcube_message_header into the pure array contract
+     * consumed by SatekThreadGroupingPolicy.
+     */
+    private function toPolicyArray(object $header): array
+    {
+        $charset = !empty($header->charset) ? $header->charset : RCUBE_CHARSET;
+        $others = is_array($header->others ?? null) ? $header->others : [];
+        $ts = (int) ($header->timestamp ?? rcube_utils::strtotime((string) ($header->date ?? $header->internaldate ?? '')));
+
+        return [
+            'subject' => $this->decodeCleanSubject((string) ($header->subject ?? '')),
+            'from_emails' => $this->extractAddressesByField((string) ($header->from ?? ''), $charset),
+            'to_emails' => $this->extractAddressesByField((string) ($header->to ?? ''), $charset),
+            'cc_emails' => $this->extractAddressesByField((string) ($header->cc ?? ''), $charset),
+            'message_id' => SatekThreadGroupingPolicy::normalizeMsgId((string) ($header->messageID ?? '')),
+            'in_reply_to' => $this->extractMsgIdList([
+                $header->in_reply_to ?? '',
+                $others['in-reply-to'] ?? '',
+            ]),
+            'references' => $this->extractMsgIdList([
+                $header->references ?? '',
+                $others['references'] ?? '',
+            ]),
+            'timestamp' => $ts,
+            'mbox' => (string) ($header->folder ?? ''),
+            'others' => $others,
+        ];
     }
 
     private function formatRecipientSummary(string $raw, string $charset): array

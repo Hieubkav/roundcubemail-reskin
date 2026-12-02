@@ -11361,3 +11361,507 @@ html.dark-mode body.satek-conv-active .satek-cv-toast {
     height: 42px;
   }
 }
+body.task-mail.action-none #layout-list > .header .sogo-list-batch-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 0 6px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 4;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap:hover {
+  background-color: #f2f5f7;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap input.sogo-batch-master {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ff8c00;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-actions {
+  display: none;
+  align-items: center;
+  gap: 3px;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-count {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  margin-right: 4px;
+  border-radius: 999px;
+  background-color: #fff3e3;
+  color: #d97700;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #52606d;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn:hover {
+  background-color: #f2f5f7;
+  color: #1f2933;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn:before {
+  font-size: 1.25em;
+  display: block;
+  float: left;
+  margin: 0 0.25rem 0 0;
+  width: 1.18em;
+  height: 1em;
+  font-family: 'Icons';
+  font-style: normal;
+  font-weight: 900;
+  text-decoration: inherit;
+  text-align: center;
+  speak: none;
+  font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  font-size: 13.5px;
+  line-height: 1;
+  margin: 0;
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-delete:before {
+  content: "\f2ed";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-archive:before {
+  content: "\f187";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-junk:before {
+  content: "\f05e";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-markread:before {
+  content: "\f2b6";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-markunread:before {
+  content: "\f0e0";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-more:before {
+  content: "\f142";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-clear:before {
+  content: "\f00d";
+}
+body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-delete:hover {
+  background-color: #fee2e2;
+  color: #b91c1c;
+}
+body.task-mail.action-none.sogo-list-has-selection #layout-list > .header > span.header-title {
+  display: none !important;
+}
+body.task-mail.action-none.sogo-list-has-selection #layout-list > .header .sogo-list-batch-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+body.task-mail.action-none.sogo-list-has-selection #layout-list > .header .sogo-batch-actions {
+  display: inline-flex;
+}
+body.task-mail.action-none #messagelist > tbody > tr > td.selection {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  padding: 0 0 0 8px !important;
+  line-height: 1 !important;
+}
+body.task-mail.action-none #messagelist > tbody > tr > td.selection > input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #ff8c00;
+}
+#messagelist > tbody > tr > td.flags span.flag {
+  visibility: visible !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+#messagelist > tbody > tr > td.flags span.flag:hover {
+  background-color: rgba(15, 23, 42, 0.06);
+}
+#messagelist > tbody > tr > td.flags span.flag.unflagged:before {
+  content: "\f005";
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 1;
+  margin: 0;
+  opacity: 0.34;
+}
+#messagelist > tbody > tr > td.flags span.flag.flagged:before {
+  content: "\f005";
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1;
+  margin: 0;
+  color: #f59e0b !important;
+  opacity: 1;
+}
+#messagelist > tbody > tr.selected > td.flags span.flag.flagged:before {
+  color: #f59e0b !important;
+}
+@media screen and (min-width: 769px) {
+  body.task-mail.action-none:not(.sogo-stage-reading) #layout-list {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    border-right: 0 !important;
+  }
+  body.task-mail.action-none:not(.sogo-stage-reading) #layout-list > .column-resizer {
+    display: none !important;
+  }
+  body.task-mail.action-none:not(.sogo-stage-reading) #layout-content {
+    display: none !important;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-list {
+    display: none !important;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .header {
+    justify-content: space-between !important;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 7px;
+    width: auto !important;
+    max-width: none !important;
+    height: 32px !important;
+    padding: 0 12px !important;
+    margin: 0 !important;
+    border-radius: 8px !important;
+    border: 1px solid #e6ebee;
+    background-color: transparent;
+    color: #1f2933 !important;
+    font-size: 0.83rem !important;
+    font-weight: 600;
+    line-height: 1 !important;
+    text-decoration: none !important;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button:before {
+    display: block !important;
+    float: none !important;
+    width: auto !important;
+    height: auto !important;
+    line-height: 1 !important;
+    font-size: 13px !important;
+    margin: 0 !important;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button span.inner {
+    display: inline !important;
+    line-height: 1;
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button:hover {
+    background-color: #f2f5f7 !important;
+    border-color: #d4dce2;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    position: relative;
+    width: 100%;
+    min-height: 44px;
+    border-bottom: 1px solid #eef2f5;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td {
+    border-bottom: 0 !important;
+    padding-top: 7px !important;
+    padding-bottom: 7px !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.selection {
+    order: 1;
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    max-width: 36px !important;
+    padding: 0 0 0 10px !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.flags {
+    order: 2;
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    flex: 0 0 32px !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    max-width: 32px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    opacity: 1 !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.flags > span.attachment {
+    display: none !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.threads {
+    order: 3;
+    align-self: stretch;
+    flex: 0 0 24px !important;
+    width: 24px !important;
+    min-width: 24px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject {
+    order: 4;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 10px;
+    padding: 8px 16px 8px 6px !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject .sogo-sender-wrap {
+    order: 1;
+    flex: 0 0 215px !important;
+    width: 215px;
+    max-width: 215px !important;
+    min-width: 140px;
+    padding-right: 4px !important;
+    gap: 6px;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.msgicon.status {
+    order: 2;
+    flex: 0 0 auto;
+    line-height: 1;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.msgicon.status:before {
+    height: 18px;
+    line-height: 18px;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.subject {
+    order: 3;
+    flex: 0 1 auto !important;
+    width: auto !important;
+    min-width: 0;
+    max-width: 58%;
+    margin: 0 !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.875rem !important;
+    line-height: 1.4;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-snippet {
+    order: 4;
+    flex: 1 1 0% !important;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.855rem;
+    font-weight: 400;
+    color: #64748b;
+    line-height: 1.4;
+    user-select: none;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-row-attach {
+    order: 5;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    padding-left: 6px;
+    color: #64748b;
+    font-size: 13px;
+    transition: opacity 0.08s ease;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-row-attach:before {
+    content: "\f0c6";
+    font-weight: 900;
+    line-height: 1;
+    margin: 0;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.date,
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.size {
+    order: 6;
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 72px;
+    text-align: right;
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject:has(> span.sogo-row-attach) > span.date,
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject:has(> span.sogo-row-attach) > span.size {
+    margin-left: 4px;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr:not(.sogo-has-snippet) > td.subject span.subject {
+    max-width: 100%;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr.unread > td.selection + td.subject:before {
+    top: 50%;
+    left: 2px;
+    margin-top: -3.5px;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr.sogo-row-hovered > td.flags {
+    opacity: 1 !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr.sogo-row-hovered > td.subject span.date,
+  body.task-mail.action-none #messagelist > tbody > tr.sogo-row-hovered > td.subject span.size,
+  body.task-mail.action-none #messagelist > tbody > tr.sogo-row-hovered > td.subject span.sogo-row-attach {
+    opacity: 0;
+  }
+  html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject .sogo-sender-wrap {
+    flex: 0 0 165px !important;
+    width: 165px;
+    max-width: 165px !important;
+  }
+  html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject {
+    padding-right: 16px !important;
+  }
+  html.touch body.task-mail.action-none #messagelist > tbody > tr > td.subject span.subject {
+    padding-right: 0 !important;
+  }
+}
+html.dark-mode body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap:hover {
+  background-color: #241f19;
+}
+html.dark-mode body.task-mail.action-none #layout-list > .header .sogo-batch-count {
+  background-color: rgba(255, 140, 0, 0.14);
+  color: #ffa733;
+}
+html.dark-mode body.task-mail.action-none #layout-list > .header .sogo-batch-btn {
+  color: #a7b4bf;
+}
+html.dark-mode body.task-mail.action-none #layout-list > .header .sogo-batch-btn:hover {
+  background-color: #241f19;
+  color: #ffffff;
+}
+html.dark-mode body.task-mail.action-none #layout-list > .header .sogo-batch-btn.is-delete:hover {
+  background-color: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+html.dark-mode body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button {
+  border-color: #2e2823;
+  color: #e5ebf0 !important;
+}
+html.dark-mode body.task-mail.action-none.sogo-stage-reading #layout-content > .header > a.back-list-button:hover {
+  background-color: #241f19 !important;
+  border-color: #453c35;
+}
+html.dark-mode #messagelist > tbody > tr > td.flags span.flag:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+html.dark-mode #messagelist > tbody > tr > td.flags span.flag.unflagged:before {
+  color: #7d8c99;
+  opacity: 0.42;
+}
+html.dark-mode #messagelist > tbody > tr > td.flags span.flag.flagged:before {
+  color: #fbbf24 !important;
+  opacity: 1;
+}
+@media screen and (min-width: 769px) {
+  html.dark-mode body.task-mail.action-none #messagelist > tbody > tr {
+    border-bottom-color: #221d18;
+  }
+  html.dark-mode body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-snippet,
+  html.dark-mode body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-row-attach {
+    color: #7d8c99;
+  }
+  html.dark-mode body.task-mail.action-none #messagelist > tbody > tr.sogo-thread-last {
+    border-bottom-color: #2e2823;
+  }
+}
+@media screen and (max-width: 768px) {
+  body.task-mail.action-none #messagelist > tbody > tr {
+    display: flex;
+    align-items: center;
+    position: relative;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.selection {
+    flex: 0 0 30px !important;
+    width: 30px !important;
+    min-width: 30px !important;
+    max-width: 30px !important;
+    padding: 0 0 0 6px !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0;
+    padding-right: 34px !important;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-snippet {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8rem;
+    color: #7b8794;
+    margin-top: 1px;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-row-attach {
+    display: none;
+  }
+  body.task-mail.action-none #messagelist > tbody > tr > td.flags {
+    position: absolute;
+    right: 4px;
+    bottom: 6px;
+    width: 28px !important;
+    padding: 0 !important;
+  }
+  html.dark-mode body.task-mail.action-none #messagelist > tbody > tr > td.subject span.sogo-snippet {
+    color: #7d8c99;
+  }
+  body.task-mail.action-none #layout-list > .header .sogo-batch-master-wrap {
+    width: 26px;
+    height: 26px;
+  }
+}

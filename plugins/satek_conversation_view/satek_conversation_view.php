@@ -31,6 +31,8 @@ class satek_conversation_view extends rcube_plugin
         $this->add_texts('localization/', false);
 
         if ($this->rc->task === 'mail') {
+            $this->add_hook('storage_init', [$this, 'on_storage_init']);
+            $this->add_hook('messages_list', [$this, 'on_messages_list']);
             if ($this->rc->action === 'preview' || $this->rc->action === 'show') {
                 $this->register_assets();
                 $this->add_hook('render_page', [$this, 'on_render_page']);
@@ -65,6 +67,48 @@ class satek_conversation_view extends rcube_plugin
         }
         $val = $this->rc->config->get(self::PREF_KEY, true);
         return (bool) $val;
+    }
+
+    /**
+     * Request automated/entity-ref headers within Roundcube's existing list FETCH roundtrip.
+     */
+    public function on_storage_init($args)
+    {
+        $existing = preg_split('/\s+/', trim((string) ($args['fetch_headers'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $lowerMap = array_change_key_case(array_flip($existing), CASE_LOWER);
+        foreach (SatekThreadGroupingPolicy::EXTRA_FETCH_HEADERS as $hdr) {
+            if (!isset($lowerMap[strtolower($hdr)])) {
+                $existing[] = $hdr;
+            }
+        }
+        $args['fetch_headers'] = implode(' ', $existing);
+        return $args;
+    }
+
+    /**
+     * Enrich mailbox page rows with Dovecot PREVIEW snippets, INBOX <-> Sent
+     * conversation counts/participants, and ThreadGroupingPolicy detached tree cleanup.
+     */
+    public function on_messages_list($args)
+    {
+        if (!$this->is_enabled() || empty($args['messages']) || !is_array($args['messages'])) {
+            return $args;
+        }
+
+        $mbox = (string) ($this->rc->storage->get_folder() ?? '');
+        try {
+            $resolver = new SatekConversationResolver($this->rc, [$this, 'gettext']);
+            $enriched = $resolver->enrichMessageList($mbox, $args['messages']);
+            $this->rc->output->set_env('satek_conv_list', $enriched);
+        } catch (\Throwable $e) {
+            rcube::raise_error([
+                'code' => 500,
+                'type' => 'php',
+                'message' => 'satek_conversation_view messages_list failed: ' . $e->getMessage(),
+            ], true, false);
+        }
+
+        return $args;
     }
 
     public function on_render_page($args)
