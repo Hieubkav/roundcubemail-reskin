@@ -399,7 +399,13 @@
                         imgs[g].addEventListener('error', syncHeight);
                     }
                     if (typeof ResizeObserver === 'function') {
-                        new ResizeObserver(syncHeight).observe(doc.body);
+                        var rafId = 0;
+                        new ResizeObserver(function () {
+                            if (rafId) {
+                                cancelAnimationFrame(rafId);
+                            }
+                            rafId = requestAnimationFrame(syncHeight);
+                        }).observe(doc.body);
                     }
                     syncHeight();
                     setTimeout(syncHeight, 80);

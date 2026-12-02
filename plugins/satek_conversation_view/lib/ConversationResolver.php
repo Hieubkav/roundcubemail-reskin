@@ -818,46 +818,54 @@ class SatekConversationResolver
 
     private function hasRealAttachments(object $header): bool
     {
-        $ctype = strtolower((string) ($header->ctype ?? ''));
-        if (str_starts_with($ctype, 'multipart/mixed')) {
-            return true;
-        }
         if (!empty($header->bodystructure) && is_array($header->bodystructure)) {
             return $this->scanBodystructureForAttachment($header->bodystructure);
         }
-        return false;
+        $ctype = strtolower((string) ($header->ctype ?? ''));
+        return str_starts_with($ctype, 'multipart/mixed');
     }
 
     private function scanBodystructureForAttachment(array $node): bool
     {
-        // Leaf part: [type, subtype, params, id, desc, encoding, size, ...]
-        if (isset($node[0], $node[1]) && is_string($node[0]) && is_string($node[1])) {
-            $primary = strtolower($node[0]);
-            $secondary = strtolower($node[1]);
-            $cid = isset($node[3]) && is_string($node[3]) ? trim($node[3]) : '';
-            $disp = '';
-            // Scan trailing elements for ['ATTACHMENT', ...] disposition array
-            for ($i = 7; $i < count($node); $i++) {
-                if (is_array($node[$i]) && isset($node[$i][0]) && is_string($node[$i][0])) {
-                    $upper = strtoupper($node[$i][0]);
-                    if ($upper === 'ATTACHMENT' || $upper === 'INLINE') {
-                        $disp = $upper;
-                        break;
-                    }
+        // Multipart container: [part1_array, part2_array, ..., "subtype", params_array, ...]
+        if (isset($node[0]) && is_array($node[0])) {
+            foreach ($node as $child) {
+                if (!is_array($child)) {
+                    // Subtype string marks end of child parts; trailing arrays are parameters (boundary, etc.)
+                    break;
+                }
+                if ($this->scanBodystructureForAttachment($child)) {
+                    return true;
                 }
             }
-            if ($disp === 'ATTACHMENT') {
-                return true;
-            }
-            if ($primary !== 'text' && $primary !== 'multipart' && $cid === '' && !($primary === 'application' && $secondary === 'pgp-signature')) {
-                return true;
+            return false;
+        }
+
+        // Leaf part per RFC 3501 requires >= 7 elements: [type, subtype, params, id, desc, encoding, size, ...]
+        if (count($node) < 7 || !is_string($node[0]) || !is_string($node[1])) {
+            return false;
+        }
+
+        $primary = strtolower($node[0]);
+        $secondary = strtolower($node[1]);
+        $cid = isset($node[3]) && is_string($node[3]) ? trim($node[3]) : '';
+        $disp = '';
+
+        for ($i = 7; $i < count($node); $i++) {
+            if (is_array($node[$i]) && isset($node[$i][0]) && is_string($node[$i][0])) {
+                $upper = strtoupper($node[$i][0]);
+                if ($upper === 'ATTACHMENT' || $upper === 'INLINE') {
+                    $disp = $upper;
+                    break;
+                }
             }
         }
 
-        foreach ($node as $child) {
-            if (is_array($child) && $this->scanBodystructureForAttachment($child)) {
-                return true;
-            }
+        if ($disp === 'ATTACHMENT') {
+            return true;
+        }
+        if ($primary !== 'text' && $primary !== 'multipart' && $cid === '' && !($primary === 'application' && $secondary === 'pgp-signature')) {
+            return true;
         }
 
         return false;
