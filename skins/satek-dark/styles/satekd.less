@@ -943,6 +943,14 @@ a {
     }
 
     // SOGo-style docked teal user card at top-left (spans topbar 52px + subheader 44px = 96px)
+    body.sogo-docked-sidebar .ui-widget-overlay {
+        z-index: 1045 !important;
+    }
+
+    body.sogo-docked-sidebar .ui-dialog {
+        z-index: 1050 !important;
+    }
+
     body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
         margin-top: -@sogo-topbar-h;
         height: calc(~"100% + @{sogo-topbar-h}");
@@ -4927,6 +4935,12 @@ body.satek-conv-active {
         color: @sogo-text-muted;
     }
 
+    .satek-cv-comp-sig-body {
+        flex: 1 1 auto;
+        min-width: 0;
+        line-height: 1.45;
+    }
+
     .satek-cv-comp-sig-rm {
         flex: 0 0 auto;
         width: 22px;
@@ -5676,12 +5690,27 @@ html.dark-mode body.satek-conv-active {
     }
 
     .satek-cv-composer.has-rich-editor {
-        .tox .tox-editor-header {
+        .tox .tox-editor-header,
+        .tox .tox-toolbar-overlord,
+        .tox .tox-toolbar,
+        .tox .tox-toolbar__primary,
+        .tox .tox-toolbar__overflow {
             background-color: @sogo-dm-surface !important;
-            border-bottom-color: @sogo-dm-border-subtle !important;
+            background-image: none !important;
+            border-color: @sogo-dm-border-subtle !important;
         }
 
-        .tox .tox-tbtn {
+        .tox .tox-toolbar__group:not(:last-of-type) {
+            border-right-color: @sogo-dm-border-subtle !important;
+        }
+
+        .tox .tox-edit-area__iframe {
+            background-color: transparent !important;
+        }
+
+        .tox .tox-tbtn,
+        .tox .tox-tbtn--bespoke,
+        .tox .tox-tbtn__select-label {
             color: #c4b8aa !important;
 
             svg {
@@ -5697,6 +5726,23 @@ html.dark-mode body.satek-conv-active {
                 background-color: @sogo-dm-teal-soft !important;
                 color: @sogo-dm-teal-accent !important;
             }
+        }
+    }
+
+    .tox.tox-tinymce-aux .tox-menu,
+    .tox.tox-tinymce-aux .tox-toolbar__overflow {
+        background-color: @sogo-dm-surface-alt !important;
+        border-color: @sogo-dm-border !important;
+        color: #f5efe8 !important;
+
+        .tox-collection__item {
+            color: #f5efe8 !important;
+        }
+
+        .tox-collection__item--active,
+        .tox-collection__item--enabled {
+            background-color: @sogo-dm-teal-soft !important;
+            color: @sogo-dm-teal-accent !important;
         }
     }
 

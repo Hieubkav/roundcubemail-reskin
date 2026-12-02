@@ -7538,6 +7538,12 @@ a:hover {
     padding-left: 0;
     border-left: 0;
   }
+  body.sogo-docked-sidebar .ui-widget-overlay {
+    z-index: 1045 !important;
+  }
+  body.sogo-docked-sidebar .ui-dialog {
+    z-index: 1050 !important;
+  }
   body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
     margin-top: -60px;
     height: calc(100% + 60px);
@@ -10875,6 +10881,11 @@ body.satek-conv-active .satek-cv-comp-sig {
   font-size: 0.8125rem;
   color: #7b8794;
 }
+body.satek-conv-active .satek-cv-comp-sig-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.45;
+}
 body.satek-conv-active .satek-cv-comp-sig-rm {
   flex: 0 0 auto;
   width: 22px;
@@ -11499,21 +11510,57 @@ html.dark-mode body.satek-conv-active .satek-cv-toast {
   border: 1px solid #2e2823;
   color: #f5efe8;
 }
-html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-editor-header {
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-editor-header,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar-overlord,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar__primary,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar__overflow {
   background-color: #171412 !important;
-  border-bottom-color: #221d18 !important;
+  background-image: none !important;
+  border-color: #221d18 !important;
 }
-html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn {
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar__group:not(:last-of-type) {
+  border-right-color: #221d18 !important;
+}
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-edit-area__iframe {
+  background-color: transparent !important;
+}
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn--bespoke,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn__select-label {
   color: #c4b8aa !important;
 }
-html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn svg {
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn svg,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn--bespoke svg,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn__select-label svg {
   fill: currentColor !important;
 }
-html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn:hover {
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn:hover,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn--bespoke:hover,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn__select-label:hover {
   background-color: #241f19 !important;
   color: #f5efe8 !important;
 }
-html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn.tox-tbtn--enabled {
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn.tox-tbtn--enabled,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn--bespoke.tox-tbtn--enabled,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn__select-label.tox-tbtn--enabled {
+  background-color: rgba(255, 140, 0, 0.14) !important;
+  color: #ffa733 !important;
+}
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-menu,
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-toolbar__overflow {
+  background-color: #1e1a16 !important;
+  border-color: #2e2823 !important;
+  color: #f5efe8 !important;
+}
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-menu .tox-collection__item,
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-toolbar__overflow .tox-collection__item {
+  color: #f5efe8 !important;
+}
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-menu .tox-collection__item--active,
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-toolbar__overflow .tox-collection__item--active,
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-menu .tox-collection__item--enabled,
+html.dark-mode body.satek-conv-active .tox.tox-tinymce-aux .tox-toolbar__overflow .tox-collection__item--enabled {
   background-color: rgba(255, 140, 0, 0.14) !important;
   color: #ffa733 !important;
 }

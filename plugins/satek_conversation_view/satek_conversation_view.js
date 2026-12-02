@@ -1289,7 +1289,7 @@
             if (sigSlot) {
                 var sHtml = resolveComposerSignatureHtml(c);
                 sigSlot.innerHTML = sHtml
-                    ? '<div class="satek-cv-comp-sig">' + sHtml + '<button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
+                    ? '<div class="satek-cv-comp-sig"><div class="satek-cv-comp-sig-body">' + sHtml + '</div><button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
                     : '';
             }
             var sigBtn = composerSlot.querySelector('.satek-cv-comp-sig-btn');
@@ -1396,8 +1396,9 @@
                 ? cfg.fontsize_formats.join(' ')
                 : '8pt 9pt 10pt 11pt 12pt 14pt 18pt 24pt 36pt';
             var contentStyle = (cfg.content_style || '')
-                + ' body{margin:10px 14px;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.6;}'
-                + ' html.dark-mode,html.dark-mode body{background:#1e1a16;color:#e5ebf0;}'
+                + ' body{margin:10px 14px;background:transparent !important;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.6;}'
+                + ' html,html.dark-mode,html.dark-mode body{background:transparent !important;}'
+                + ' html.dark-mode body,html.dark-mode .mce-content-body{color:#e5ebf0 !important;}'
                 + ' .mce-content-body[data-mce-placeholder]:not(.mce-visualblocks)::before{color:#9aa5b1;font-style:normal;left:14px;}';
 
             var syncTimer = null;
@@ -1586,7 +1587,7 @@
             var activeSigHtml = resolveComposerSignatureHtml(c);
             var sigPreview = '<div class="satek-cv-comp-sig-slot">'
                 + (activeSigHtml
-                    ? '<div class="satek-cv-comp-sig">' + activeSigHtml + '<button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
+                    ? '<div class="satek-cv-comp-sig"><div class="satek-cv-comp-sig-body">' + activeSigHtml + '</div><button type="button" class="satek-cv-comp-sig-rm" data-sig-action="none" title="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '" aria-label="' + escapeHtml(getLabel('no_sig_option') || 'No signature') + '">&times;</button></div>'
                     : '')
                 + '</div>';
 
