@@ -87,7 +87,7 @@ class SatekConversationMessageRenderer
                             'plain' => !$preferHtml,
                             'css_prefix' => 'cv' . substr(md5($safeSlug . '_' . $partNo), 0, 6),
                             'body_class' => 'rcmBody',
-                            'container_id' => $containerId,
+                            'container_id' => $containerId . '-body',
                             'container_attrib' => ['class' => $containerClass, 'id' => $containerId],
                         ];
 
@@ -106,7 +106,9 @@ class SatekConversationMessageRenderer
                 );
             }
 
-            $blockedSrc = (string) $this->rc->output->asset_url('program/resources/blocked.gif');
+            $blockedSrc = method_exists($this->rc->output, 'asset_url')
+                ? (string) $this->rc->output->asset_url('program/resources/blocked.gif')
+                : '';
             $hasRemoteObjects = !$safeMode && (
                 str_contains($bodyPartsHtml, 'program/resources/blocked.gif')
                 || ($blockedSrc !== '' && str_contains($bodyPartsHtml, $blockedSrc))
@@ -190,7 +192,7 @@ class SatekConversationMessageRenderer
             if (trim((string) $raw) === '') {
                 return '';
             }
-            $list = rcube_mime::decode_address_list($raw, 25, false, $charset);
+            $list = rcube_mime::decode_address_list($raw, 25, true, $charset);
             $items = [];
             foreach ((array) $list as $addr) {
                 $mail = rcube_utils::idn_to_utf8((string) ($addr['mailto'] ?? ''));

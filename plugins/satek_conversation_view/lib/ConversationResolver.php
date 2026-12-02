@@ -165,7 +165,11 @@ class SatekConversationResolver
             }
             unset($rec);
 
-            $convSubject = $this->decodeCleanSubject($seedHeader->subject ?? '');
+            $rawConvSubject = $this->decodeCleanSubject($seedHeader->subject ?? '');
+            $convSubject = $this->stripReplyPrefixes($rawConvSubject);
+            if ($convSubject === '') {
+                $convSubject = $rawConvSubject;
+            }
             $rootSeed = $records[0]['message_id'] ?: ($convSubject . ':' . $records[0]['date_iso']);
 
             return [
@@ -545,7 +549,7 @@ class SatekConversationResolver
             }
 
             $charset = !empty($h->charset) ? $h->charset : RCUBE_CHARSET;
-            $fromList = rcube_mime::decode_address_list($h->from ?? '', 1, false, $charset);
+            $fromList = rcube_mime::decode_address_list($h->from ?? '', 1, true, $charset);
             $fromItem = is_array($fromList) && !empty($fromList) ? reset($fromList) : [];
             $fromEmail = (string) ($fromItem['mailto'] ?? '');
             $fromName = trim((string) ($fromItem['name'] ?? ''));
@@ -721,13 +725,18 @@ class SatekConversationResolver
         return preg_replace('/\s+/u', ' ', $subj) ?? '';
     }
 
+    private function stripReplyPrefixes(string $subj): string
+    {
+        $clean = trim($subj);
+        while (preg_match('/^(?:re|fwd?|aw|tr|trl|sv|vs)\s*(?:\[\d+\])?:\s*(.*)$/iu', $clean, $m)) {
+            $clean = trim($m[1]);
+        }
+        return $clean;
+    }
+
     private function normalizeSubject(string $raw): string
     {
-        $subj = $this->decodeCleanSubject($raw);
-        while (preg_match('/^(?:re|fwd?|aw|tr|trl|sv|vs)\s*(?:\[\d+\])?:\s*(.*)$/iu', $subj, $m)) {
-            $subj = trim($m[1]);
-        }
-        return mb_strtolower($subj, 'UTF-8');
+        return mb_strtolower($this->stripReplyPrefixes($this->decodeCleanSubject($raw)), 'UTF-8');
     }
 
     private function extractParticipantEmails(object $header): array
@@ -738,7 +747,7 @@ class SatekConversationResolver
             if ($raw === '') {
                 continue;
             }
-            $list = rcube_mime::decode_address_list($raw, 20, false, $charset);
+            $list = rcube_mime::decode_address_list($raw, 20, true, $charset);
             foreach ((array) $list as $item) {
                 $addr = strtolower(trim((string) ($item['mailto'] ?? '')));
                 if ($addr !== '') {
@@ -755,7 +764,7 @@ class SatekConversationResolver
             return [];
         }
         $out = [];
-        $list = rcube_mime::decode_address_list($raw, 10, false, $charset);
+        $list = rcube_mime::decode_address_list($raw, 10, true, $charset);
         foreach ((array) $list as $item) {
             $email = rcube_utils::idn_to_utf8((string) ($item['mailto'] ?? ''));
             $name = trim((string) ($item['name'] ?? ''));

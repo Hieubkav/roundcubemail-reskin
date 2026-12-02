@@ -316,6 +316,29 @@
             return '<div class="satek-cv-attachments">' + cards + '</div>';
         }
 
+        function sanitizeHtmlForSrcdoc(rawHtml) {
+            // Strip any <script> tags and inline on* attributes from DOM-captured/washed HTML so sandbox doesn't log warnings
+            if (!rawHtml) {
+                return '';
+            }
+            var tpl = document.createElement('template');
+            tpl.innerHTML = rawHtml;
+            var scripts = tpl.content.querySelectorAll('script');
+            for (var s = 0; s < scripts.length; s++) {
+                scripts[s].parentNode.removeChild(scripts[s]);
+            }
+            var allEls = tpl.content.querySelectorAll('*');
+            for (var e = 0; e < allEls.length; e++) {
+                var attrs = allEls[e].attributes;
+                for (var a = attrs.length - 1; a >= 0; a--) {
+                    if (/^on/i.test(attrs[a].name)) {
+                        allEls[e].removeAttribute(attrs[a].name);
+                    }
+                }
+            }
+            return tpl.innerHTML;
+        }
+
         function mountBodyIframe(slot, msg, bodyData) {
             slot.innerHTML = '';
             var iframe = document.createElement('iframe');
@@ -325,7 +348,7 @@
             iframe.setAttribute('scrolling', 'no');
             iframe.style.height = '60px';
 
-            var docHtml = buildIframeCss(dark, satekDark) + (bodyData.body_html || '') + '</body></html>';
+            var docHtml = buildIframeCss(dark, satekDark) + sanitizeHtmlForSrcdoc(bodyData.body_html || '') + '</body></html>';
             iframe.srcdoc = docHtml;
 
             iframe.addEventListener('load', function () {
@@ -335,11 +358,22 @@
                         return;
                     }
 
-                    // Ensure external links open cleanly in a new tab
+                    // Route mailto links to Roundcube compose; open external links in new tab
                     var links = doc.querySelectorAll('a[href]');
                     for (var l = 0; l < links.length; l++) {
                         var href = links[l].getAttribute('href') || '';
-                        if (href && href.charAt(0) !== '#' && href.indexOf('mailto:') !== 0) {
+                        if (href.indexOf('mailto:') === 0) {
+                            (function (linkEl, addrUrl) {
+                                linkEl.addEventListener('click', function (ev) {
+                                    var targetRc = getParentRc() || window.rcmail;
+                                    var addr = addrUrl.slice(7).split('?')[0];
+                                    if (targetRc && typeof targetRc.command === 'function' && addr) {
+                                        ev.preventDefault();
+                                        targetRc.command('compose', decodeURIComponent(addr), linkEl);
+                                    }
+                                });
+                            })(links[l], href);
+                        } else if (href && href.charAt(0) !== '#') {
                             links[l].setAttribute('target', '_blank');
                             links[l].setAttribute('rel', 'noopener noreferrer');
                         }
@@ -383,7 +417,8 @@
             }
 
             var targets = [];
-            var gmailQuotes = container.querySelectorAll('.gmail_quote, .yahoo_quoted, #reply-intro + blockquote');
+            // Roundcube wash_html prepends css_prefix (e.g. cvbdd086gmail_quote_container)
+            var gmailQuotes = container.querySelectorAll('[class*="gmail_quote_container"], [class*="gmail_quote"], [class*="yahoo_quoted"], [id$="reply-intro"] + blockquote');
             for (var i = 0; i < gmailQuotes.length; i++) {
                 var q = gmailQuotes[i];
                 if (!q.closest('.satek-cv-quote-hidden') && !isAncestorInList(q, targets)) {
@@ -750,9 +785,21 @@
                 });
         }
 
+        function activeRequestToken() {
+            var prc = getParentRc();
+            if (prc && prc.env && prc.env.request_token) {
+                return prc.env.request_token;
+            }
+            if (window.rcmail && window.rcmail.env && window.rcmail.env.request_token) {
+                return window.rcmail.env.request_token;
+            }
+            return data.token || '';
+        }
+
         function postRoundcubeAction(url, params) {
+            var token = activeRequestToken();
             var form = new URLSearchParams();
-            form.append('_token', data.token || '');
+            form.append('_token', token);
             form.append('_remote', '1');
             form.append('_quiet', '1');
             form.append('_from', 'show');
@@ -762,7 +809,10 @@
             return fetch(url, {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'X-Roundcube-Request': token
+                },
                 body: form.toString()
             });
         }
