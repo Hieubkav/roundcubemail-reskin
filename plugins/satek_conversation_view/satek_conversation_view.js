@@ -78,6 +78,7 @@
         var btnText = dark ? '#d8e2ea' : '#475569';
         var btnBorder = dark ? '#3a4652' : '#d5dce2';
 
+        var htmlPadCss = dark ? 'padding:12px 14px;' : 'padding:4px 0;';
         return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
             + 'html,body{margin:0;padding:0;background:transparent;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.62;color:' + plainText + ';overflow:hidden;}'
             + 'img{max-width:100%;height:auto;}'
@@ -85,7 +86,7 @@
             + 'pre,.pre{white-space:pre-wrap;word-break:break-word;font-family:"Be Vietnam Pro",system-ui,sans-serif;margin:0;font-size:14px;line-height:1.62;}'
             + '.message-part{padding:2px 0;background:' + plainSurface + ';color:' + plainText + ';}'
             + '.message-part blockquote{margin:8px 0;padding:8px 12px;border:0;border-left:3px solid ' + accent + ';background:' + plainQuoteBg + ';border-radius:0 8px 8px 0;color:' + plainQuoteText + ';font-size:0.93em;}'
-            + '.message-htmlpart{background:#ffffff;color:#1f2933;border-radius:8px;padding:12px 14px;overflow-x:auto;}'
+            + '.message-htmlpart{background:#ffffff;color:#1f2933;border-radius:8px;' + htmlPadCss + 'overflow-x:auto;}'
             + '.message-htmlpart blockquote{margin:8px 0;padding:8px 12px;border:0;border-left:3px solid ' + accent + ' !important;background:' + quoteBg + ' !important;border-radius:0 8px 8px 0;color:' + quoteText + ' !important;font-size:0.93em;}'
             + '.message-htmlpart blockquote a{color:' + linkColor + ' !important;}'
             + '.message-partheaders{margin:8px 0;padding:8px 12px;background:rgba(127,127,127,0.08);border-radius:6px;font-size:12px;}'

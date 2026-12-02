@@ -3714,12 +3714,16 @@ body.satek-conv-active {
 
     #layout-content > .frame-content {
         background-color: @sogo-surface;
+        padding: 0 !important;
+        max-width: none !important;
+        width: 100%;
     }
 
     .satek-conv-root {
-        max-width: 960px;
-        margin: 0 auto;
-        padding: 16px 24px 88px;
+        max-width: none;
+        width: 100%;
+        margin: 0;
+        padding: 12px 14px 80px;
         font-family: @sogo-font-sans;
         color: @sogo-text;
     }
@@ -3731,7 +3735,7 @@ body.satek-conv-active {
         gap: 12px;
         flex-wrap: wrap;
         margin: 0 0 12px;
-        padding: 2px 4px 6px;
+        padding: 0 4px 6px;
     }
 
     .satek-cv-title-row {
@@ -3838,8 +3842,8 @@ body.satek-conv-active {
         width: 100%;
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 6px;
+        gap: 14px;
+        padding: 10px 4px;
         border: 0;
         border-bottom: 1px solid @sogo-border-subtle;
         border-radius: 0;
@@ -3862,6 +3866,7 @@ body.satek-conv-active {
     .satek-cv-older-count {
         min-width: 24px;
         height: 24px;
+        margin: 0 8px;
         padding: 0 7px;
         border-radius: 999px;
         background-color: @sogo-teal-soft;
@@ -3913,14 +3918,14 @@ body.satek-conv-active {
     }
 
     .satek-cv-avatar {
-        width: 36px;
-        height: 36px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        flex: 0 0 36px;
+        flex: 0 0 40px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.0625rem;
+        font-size: 1.375rem;
         font-weight: 500;
         line-height: 1;
         letter-spacing: 0;
@@ -3976,8 +3981,8 @@ body.satek-conv-active {
         display: flex;
         align-items: center;
         gap: 14px;
-        padding: 10px 6px;
-        min-height: 56px;
+        padding: 10px 4px;
+        min-height: 60px;
         border-radius: 0;
         cursor: pointer;
 
@@ -4086,7 +4091,7 @@ body.satek-conv-active {
         display: flex;
         align-items: flex-start;
         gap: 14px;
-        padding: 16px 6px 8px;
+        padding: 14px 4px 8px;
         border-bottom: 0;
     }
 
@@ -4285,7 +4290,7 @@ body.satek-conv-active {
     }
 
     .satek-cv-details-box {
-        margin: 4px 6px 8px 56px;
+        margin: 4px 4px 8px 58px;
         padding: 10px 12px;
         border-radius: 8px;
         border: 1px solid @sogo-border-subtle;
@@ -4315,7 +4320,7 @@ body.satek-conv-active {
     }
 
     .satek-cv-notice {
-        margin: 6px 6px 4px 56px;
+        margin: 6px 4px 4px 58px;
         padding: 8px 12px;
         border-radius: 8px;
         display: flex;
@@ -4355,7 +4360,7 @@ body.satek-conv-active {
     }
 
     .satek-cv-card-body {
-        padding: 2px 6px 14px 56px;
+        padding: 2px 4px 14px 58px;
     }
 
     .satek-cv-loading {
@@ -4545,7 +4550,7 @@ body.satek-conv-active {
 
     .satek-cv-bottom-actions {
         margin-top: 14px;
-        padding-left: 56px;
+        padding-left: 58px;
         display: flex;
         align-items: center;
         flex-wrap: wrap;
@@ -4607,7 +4612,7 @@ body.satek-conv-active {
 
     .satek-cv-composer {
         margin-top: 14px;
-        margin-left: 56px;
+        margin-left: 58px;
         border: 1px solid @sogo-border;
         border-radius: 12px;
         background-color: @sogo-surface;
@@ -5414,20 +5419,36 @@ html.dark-mode body.satek-conv-active {
 @media screen and (max-width: 480px) {
     body.satek-conv-active {
         .satek-conv-root {
-            padding: 10px 12px 84px;
+            padding: 8px 10px 80px;
         }
 
         .satek-cv-subject {
             font-size: 1.125rem;
         }
 
+        .satek-cv-avatar {
+            width: 38px;
+            height: 38px;
+            flex: 0 0 38px;
+            font-size: 1.3125rem;
+        }
+
+        .satek-cv-older-bar {
+            gap: 10px;
+            padding: 10px 4px;
+        }
+
+        .satek-cv-older-count {
+            margin: 0 7px;
+        }
+
         .satek-cv-collapsed-row {
-            padding: 10px 6px;
+            padding: 10px 4px;
             gap: 10px;
         }
 
         .satek-cv-expanded-head {
-            padding: 12px 6px 8px;
+            padding: 12px 4px 8px;
             gap: 10px;
             flex-wrap: wrap;
         }
