@@ -1,0 +1,894 @@
+<?php
+
+/**
+ * Cross-folder Gmail-style conversation resolver for Roundcube + Dovecot IMAP.
+ *
+ * Traces related messages across INBOX <-> Sent (and Archive when active)
+ * using RFC5322 Message-ID / In-Reply-To / References headers, deduplicates
+ * self-copies sharing Message-ID, attaches cleaned Dovecot PREVIEW snippets,
+ * and restores the active IMAP folder cleanly.
+ */
+class SatekConversationResolver
+{
+    public const MAX_THREAD_MESSAGES = 50;
+    private const MAX_SEARCH_TERMS = 10;
+    private const SUBJECT_FALLBACK_DAYS = 14;
+
+    /** @var rcmail */
+    private $rc;
+
+    /** @var rcube_storage */
+    private $storage;
+
+    /** @var callable */
+    private $labelFn;
+
+    public function __construct(rcmail $rc, callable $labelFn)
+    {
+        $this->rc = $rc;
+        $this->storage = $rc->get_storage();
+        $this->labelFn = $labelFn;
+    }
+
+    /**
+     * Resolve cross-folder conversation timeline seeded from ($mbox, $uid).
+     *
+     * @return array|null Conversation metadata & ordered message list, or null when single/unsupported
+     */
+    public function resolve(string $seedMbox, string $seedUid): ?array
+    {
+        $seedUidInt = (int) preg_replace('/\.[0-9.]+$/', '', $seedUid);
+        if ($seedUidInt <= 0 || $seedMbox === '') {
+            return null;
+        }
+
+        if (!$this->storage->check_connection()) {
+            return null;
+        }
+
+        $origFolder = $this->storage->get_folder();
+
+        try {
+            $special = $this->detectSpecialFolders();
+            $trashMbox = $special['trash'];
+            $junkMbox = $special['junk'];
+
+            // Do not merge Deleted/Spam folders into live conversations
+            if (
+                ($trashMbox !== '' && $seedMbox === $trashMbox)
+                || ($junkMbox !== '' && $seedMbox === $junkMbox)
+            ) {
+                return null;
+            }
+
+            $seedHeader = $this->storage->get_message_headers($seedUidInt, $seedMbox);
+            if (!is_object($seedHeader) || empty($seedHeader->uid)) {
+                return null;
+            }
+
+            $draftsMbox = $special['drafts'];
+            $searchFolders = $this->buildSearchFolders($special, $seedMbox);
+
+            $knownMsgIds = $this->extractHeaderIds($seedHeader);
+            $matchedByFolder = [];
+            $fetchedHeaders = [];
+            $previewsByFolder = [];
+
+            // Seed is always included even if viewing a single Draft inside Drafts
+            $seedKey = $seedMbox . ':' . $seedUidInt;
+            $fetchedHeaders[$seedKey] = $seedHeader;
+            $matchedByFolder[$seedMbox][$seedUidInt] = $seedUidInt;
+
+            // Pass 1 & optional Pass 2 discovery across target folders (excluding Drafts)
+            if (!empty($knownMsgIds)) {
+                $matched1 = $this->searchFoldersByIds($searchFolders, $knownMsgIds);
+                $this->fetchMissing($matched1, $matchedByFolder, $fetchedHeaders, $previewsByFolder);
+
+                // Collect any newly discovered parent/root Message-IDs for 1 extra hop
+                $extraIds = [];
+                foreach ($fetchedHeaders as $hdr) {
+                    foreach ($this->extractHeaderIds($hdr) as $mid) {
+                        if (!isset($knownMsgIds[$mid])) {
+                            $extraIds[$mid] = $mid;
+                        }
+                    }
+                }
+
+                if (!empty($extraIds)) {
+                    $matched2 = $this->searchFoldersByIds($searchFolders, $extraIds);
+                    $this->fetchMissing($matched2, $matchedByFolder, $fetchedHeaders, $previewsByFolder);
+                }
+            }
+
+            // Strict Subject fallback ONLY if no References/In-Reply-To existed and single item found
+            if (count($fetchedHeaders) <= 1 && !$this->hasThreadHeaders($seedHeader)) {
+                $fallback = $this->searchSubjectFallback($searchFolders, $seedHeader);
+                if (!empty($fallback)) {
+                    $this->fetchMissing($fallback, $matchedByFolder, $fetchedHeaders, $previewsByFolder);
+                }
+            }
+
+            // Fetch Dovecot PREVIEW for seed folder if seed didn't go through fetchMissing
+            if (!isset($previewsByFolder[$seedMbox][$seedUidInt])) {
+                $seedPreview = $this->fetchPreviews($seedMbox, [$seedUidInt]);
+                foreach ($seedPreview as $pUid => $pText) {
+                    $previewsByFolder[$seedMbox][$pUid] = $pText;
+                }
+            }
+
+            $records = $this->dedupAndSort($fetchedHeaders, $previewsByFolder, $special, $seedMbox, $seedUidInt);
+
+            if (empty($records)) {
+                return null;
+            }
+
+            // Only switch into conversation UI when >= 2 messages exist OR user explicitly opened a threaded item
+            if (count($records) < 2) {
+                return null;
+            }
+
+            $truncatedOlder = 0;
+            if (count($records) > self::MAX_THREAD_MESSAGES) {
+                $truncatedOlder = count($records) - self::MAX_THREAD_MESSAGES;
+                $root = $records[0];
+                $tail = array_slice($records, -(self::MAX_THREAD_MESSAGES - 1));
+                $records = array_merge([$root], $tail);
+            }
+
+            $seedNormId = $this->normalizeMsgId($seedHeader->messageID ?? '');
+            $activeId = $seedMbox . ':' . $seedUidInt;
+            foreach ($records as $rec) {
+                if ($rec['id'] === $activeId) {
+                    break;
+                }
+                if ($seedNormId !== '' && $rec['norm_message_id'] === $seedNormId) {
+                    $activeId = $rec['id'];
+                    break;
+                }
+            }
+
+            $lastIdx = count($records) - 1;
+            $newestId = $records[$lastIdx]['id'];
+            $hasUnread = false;
+
+            foreach ($records as $idx => &$rec) {
+                $isCurrent = ($rec['id'] === $activeId);
+                $isLast = ($idx === $lastIdx);
+                $isUnread = !$rec['flags']['seen'];
+                if ($isUnread) {
+                    $hasUnread = true;
+                }
+                $rec['is_current'] = $isCurrent;
+                $rec['is_expanded'] = ($isCurrent || $isLast || $isUnread);
+                $rec['body_loaded'] = false;
+                unset($rec['norm_message_id'], $rec['timestamp']);
+            }
+            unset($rec);
+
+            $convSubject = $this->decodeCleanSubject($seedHeader->subject ?? '');
+            $rootSeed = $records[0]['message_id'] ?: ($convSubject . ':' . $records[0]['date_iso']);
+
+            return [
+                'enabled' => true,
+                'conversation_id' => sha1($rootSeed),
+                'subject' => $convSubject !== '' ? $convSubject : $this->label('no_subject'),
+                'current' => [
+                    'id' => $activeId,
+                    'mbox' => $seedMbox,
+                    'uid' => (string) $seedUidInt,
+                ],
+                'newest_id' => $newestId,
+                'has_unread' => $hasUnread,
+                'total_count' => count($records) + $truncatedOlder,
+                'truncated_older' => $truncatedOlder,
+                'drafts_excluded' => ($seedMbox !== $draftsMbox),
+                'messages' => array_values($records),
+            ];
+        } finally {
+            if ($origFolder !== null && $origFolder !== '') {
+                $this->storage->set_folder($origFolder);
+            }
+        }
+    }
+
+    /**
+     * Resolve user's real Sent / Drafts / Archive / Trash / Junk folder names.
+     */
+    private function detectSpecialFolders(): array
+    {
+        $special = (array) $this->storage->get_special_folders(true);
+
+        $sent = (string) ($special['sent'] ?? $this->rc->config->get('sent_mbox') ?? '');
+        $drafts = (string) ($special['drafts'] ?? $this->rc->config->get('drafts_mbox') ?? '');
+        $archive = (string) ($special['archive'] ?? $this->rc->config->get('archive_mbox') ?? '');
+        $trash = (string) ($special['trash'] ?? $this->rc->config->get('trash_mbox') ?? '');
+        $junk = (string) ($special['junk'] ?? $this->rc->config->get('junk_mbox') ?? '');
+
+        if ($sent === '' || $drafts === '') {
+            $delim = $this->storage->get_hierarchy_delimiter();
+            $list = (array) $this->storage->list_folders_subscribed('', '*', 'mail');
+            foreach ($list as $f) {
+                $short = strtoupper(str_contains($f, $delim) ? substr(strrchr($f, $delim), 1) : $f);
+                if ($sent === '' && ($short === 'SENT' || $short === 'SENT ITEMS' || $short === 'SENT MESSAGES')) {
+                    $sent = $f;
+                } elseif ($drafts === '' && ($short === 'DRAFTS' || $short === 'DRAFT')) {
+                    $drafts = $f;
+                } elseif ($archive === '' && $short === 'ARCHIVE') {
+                    $archive = $f;
+                } elseif ($trash === '' && $short === 'TRASH') {
+                    $trash = $f;
+                } elseif ($junk === '' && ($short === 'JUNK' || $short === 'SPAM')) {
+                    $junk = $f;
+                }
+            }
+        }
+
+        return [
+            'inbox' => 'INBOX',
+            'sent' => $sent,
+            'drafts' => $drafts,
+            'archive' => $archive,
+            'trash' => $trash,
+            'junk' => $junk,
+        ];
+    }
+
+    /**
+     * Determine folders to search. By policy, Drafts is excluded from INBOX <-> Sent stacks.
+     */
+    private function buildSearchFolders(array $special, string $seedMbox): array
+    {
+        $folders = [];
+        $candidates = ['INBOX', $special['sent']];
+
+        if ($special['archive'] !== '' && $seedMbox === $special['archive']) {
+            $candidates[] = $special['archive'];
+        }
+
+        // If user opens a message in a custom folder (not Trash/Junk/Drafts), keep it in search too
+        if (
+            $seedMbox !== ''
+            && $seedMbox !== $special['drafts']
+            && $seedMbox !== $special['trash']
+            && $seedMbox !== $special['junk']
+        ) {
+            $candidates[] = $seedMbox;
+        }
+
+        foreach ($candidates as $f) {
+            if ($f !== '' && !in_array($f, $folders, true)) {
+                $folders[] = $f;
+            }
+        }
+
+        return $folders;
+    }
+
+    /**
+     * Query each target folder via binary IMAP OR tree for Message-ID / References / In-Reply-To.
+     */
+    private function searchFoldersByIds(array $folders, array $msgIds): array
+    {
+        $terms = $this->prioritizeSearchTerms(array_values($msgIds), self::MAX_SEARCH_TERMS);
+        if (empty($terms)) {
+            return [];
+        }
+
+        $clauses = [];
+        foreach ($terms as $id) {
+            $q = $this->escapeImapSearchLiteral($id);
+            $clauses[] = "OR HEADER Message-ID {$q} OR HEADER References {$q} HEADER In-Reply-To {$q}";
+        }
+
+        $criteria = $this->joinOrClauses($clauses);
+        if ($this->rc->config->get('skip_deleted')) {
+            $criteria = 'UNDELETED ' . $criteria;
+        }
+
+        $conn = $this->storage->conn;
+        $out = [];
+
+        foreach ($folders as $folder) {
+            $res = $conn->search($folder, $criteria, true);
+            if ($res && !$res->is_error() && !$res->is_empty()) {
+                $out[$folder] = array_map('intval', $res->get());
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Strict fallback for legacy mail lacking References / In-Reply-To headers.
+     */
+    private function searchSubjectFallback(array $folders, object $seedHeader): array
+    {
+        $normSubj = $this->normalizeSubject($seedHeader->subject ?? '');
+        if (mb_strlen($normSubj, 'UTF-8') < 6) {
+            return [];
+        }
+
+        $seedEmails = $this->extractParticipantEmails($seedHeader);
+        if (empty($seedEmails)) {
+            return [];
+        }
+
+        $seedTs = (int) ($seedHeader->timestamp ?? rcube_utils::strtotime($seedHeader->date ?? ''));
+        if ($seedTs <= 0) {
+            return [];
+        }
+
+        // Use an ASCII substring if non-ASCII to avoid CHARSET rejection while still narrowing server-side
+        $subjAscii = preg_replace('/[^\x20-\x7E]/', ' ', $normSubj);
+        $subjAscii = trim(preg_replace('/\s+/', ' ', (string) $subjAscii));
+        $since = gmdate('d-M-Y', $seedTs - (self::SUBJECT_FALLBACK_DAYS * 86400));
+        $before = gmdate('d-M-Y', $seedTs + ((self::SUBJECT_FALLBACK_DAYS + 1) * 86400));
+
+        $criteria = "SINCE {$since} BEFORE {$before}";
+        if (strlen($subjAscii) >= 6) {
+            $criteria .= ' HEADER Subject ' . $this->escapeImapSearchLiteral(substr($subjAscii, 0, 64));
+        }
+        if ($this->rc->config->get('skip_deleted')) {
+            $criteria = 'UNDELETED ' . $criteria;
+        }
+
+        $conn = $this->storage->conn;
+        $verified = [];
+
+        foreach ($folders as $folder) {
+            $res = $conn->search($folder, $criteria, true);
+            if (!$res || $res->is_error() || $res->is_empty()) {
+                continue;
+            }
+            $uids = array_slice(array_map('intval', $res->get()), -40);
+            $hdrs = $conn->fetchHeaders($folder, $uids, true, false, ['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES']);
+            if (!is_array($hdrs)) {
+                continue;
+            }
+
+            foreach ($hdrs as $h) {
+                if ($this->normalizeSubject($h->subject ?? '') !== $normSubj) {
+                    continue;
+                }
+                $ts = (int) ($h->timestamp ?? rcube_utils::strtotime($h->date ?? ''));
+                if ($ts > 0 && abs($ts - $seedTs) > self::SUBJECT_FALLBACK_DAYS * 86400) {
+                    continue;
+                }
+                $emails = $this->extractParticipantEmails($h);
+                if (!empty(array_intersect($seedEmails, $emails))) {
+                    $verified[$folder][(int) $h->uid] = (int) $h->uid;
+                }
+            }
+        }
+
+        return $verified;
+    }
+
+    /**
+     * Fetch missing header metadata + BODYSTRUCTURE + Dovecot PREVIEW per folder.
+     */
+    private function fetchMissing(array $uidsByFolder, array &$seenByFolder, array &$fetchedHeaders, array &$previewsByFolder): void
+    {
+        $conn = $this->storage->conn;
+
+        foreach ($uidsByFolder as $folder => $uids) {
+            $missing = [];
+            foreach ($uids as $uid) {
+                $uid = (int) $uid;
+                if ($uid > 0 && !isset($seenByFolder[$folder][$uid])) {
+                    $missing[] = $uid;
+                    $seenByFolder[$folder][$uid] = $uid;
+                }
+            }
+
+            if (empty($missing)) {
+                continue;
+            }
+
+            // Cap batch per folder safely to keep RTT bounded
+            if (count($missing) > 100) {
+                sort($missing, SORT_NUMERIC);
+                $missing = array_slice($missing, -100);
+            }
+
+            $hdrs = $conn->fetchHeaders($folder, $missing, true, true, ['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES']);
+            if (is_array($hdrs)) {
+                foreach ($hdrs as $h) {
+                    if (!empty($h->uid)) {
+                        $h->folder = $folder;
+                        $fetchedHeaders[$folder . ':' . (int) $h->uid] = $h;
+                    }
+                }
+            }
+
+            $previews = $this->fetchPreviews($folder, $missing);
+            foreach ($previews as $pUid => $pText) {
+                $previewsByFolder[$folder][$pUid] = $pText;
+            }
+        }
+    }
+
+    /**
+     * Fetch Dovecot PREVIEW snippets using public rcube_imap_generic::execute() + tokenizeResponse().
+     */
+    private function fetchPreviews(string $folder, array $uids): array
+    {
+        $conn = $this->storage->conn;
+        if (empty($uids) || !$conn->hasCapability('PREVIEW')) {
+            return [];
+        }
+
+        if (!$conn->select($folder)) {
+            return [];
+        }
+
+        $set = $conn->compressMessageSet($uids);
+        if ($set === '' || $set === 'INVALID') {
+            return [];
+        }
+
+        [$code, $raw] = $conn->execute('UID FETCH', [$set, ['UID', 'PREVIEW']]);
+        if ($code !== rcube_imap_generic::ERROR_OK || !is_string($raw) || $raw === '') {
+            return [];
+        }
+
+        $out = [];
+        $offset = 0;
+        $len = strlen($raw);
+
+        while ($offset < $len && preg_match('/^\* \d+ FETCH \(/mi', $raw, $m, PREG_OFFSET_CAPTURE, $offset)) {
+            $start = $m[0][1] + strlen($m[0][0]) - 1; // position at '('
+            $chunk = substr($raw, $start);
+            $consumedLen = strlen($chunk);
+            $tokens = rcube_imap_generic::tokenizeResponse($chunk, 1);
+            $consumed = $consumedLen - strlen($chunk);
+            $offset = $start + max(1, $consumed);
+
+            if (!is_array($tokens)) {
+                continue;
+            }
+
+            $uid = 0;
+            $preview = null;
+            $cnt = count($tokens);
+            for ($i = 0; $i + 1 < $cnt; $i += 2) {
+                $k = strtoupper((string) $tokens[$i]);
+                if ($k === 'UID') {
+                    $uid = (int) $tokens[$i + 1];
+                } elseif ($k === 'PREVIEW' && is_string($tokens[$i + 1])) {
+                    $preview = $tokens[$i + 1];
+                }
+            }
+
+            if ($uid > 0 && $preview !== null) {
+                $out[$uid] = $this->cleanSnippet($preview);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Deduplicate messages sharing the same Message-ID and sort chronologically ASC.
+     */
+    private function dedupAndSort(
+        array $fetchedHeaders,
+        array $previewsByFolder,
+        array $special,
+        string $seedMbox,
+        int $seedUid
+    ): array {
+        $groups = [];
+        $uniqueIdx = 0;
+
+        foreach ($fetchedHeaders as $h) {
+            $mbox = (string) ($h->folder ?? '');
+            $uid = (int) ($h->uid ?? 0);
+            if ($mbox === '' || $uid <= 0) {
+                continue;
+            }
+            if (!empty($h->flags['DELETED']) && $this->rc->config->get('skip_deleted')) {
+                continue;
+            }
+
+            $normId = $this->normalizeMsgId($h->messageID ?? '');
+            $groupKey = $normId !== '' ? 'mid:' . $normId : 'uid:' . $mbox . ':' . $uid . ':' . (++$uniqueIdx);
+
+            $prio = $this->folderPriority($mbox, $special, $seedMbox, $seedUid, $uid);
+            $preview = $previewsByFolder[$mbox][$uid] ?? '';
+
+            $entry = [
+                'mbox' => $mbox,
+                'uid' => $uid,
+                'prio' => $prio,
+                'header' => $h,
+                'norm_id' => $normId,
+                'preview' => $preview,
+            ];
+
+            $groups[$groupKey][] = $entry;
+        }
+
+        $records = [];
+
+        foreach ($groups as $items) {
+            usort($items, static function ($a, $b) {
+                if ($a['prio'] !== $b['prio']) {
+                    return $b['prio'] <=> $a['prio'];
+                }
+                return $a['uid'] <=> $b['uid'];
+            });
+
+            $primary = $items[0];
+            $h = $primary['header'];
+            $mbox = $primary['mbox'];
+            $uid = $primary['uid'];
+
+            // Merge folder labels from all copies sharing Message-ID
+            $folderBadges = [];
+            $seenBadges = [];
+            $duplicates = [];
+            $snippet = $primary['preview'];
+
+            foreach ($items as $item) {
+                if ($snippet === '' && $item['preview'] !== '') {
+                    $snippet = $item['preview'];
+                }
+                $badge = $this->formatFolderBadge($item['mbox'], $special);
+                if (!isset($seenBadges[$badge['type'] . ':' . $badge['label']])) {
+                    $seenBadges[$badge['type'] . ':' . $badge['label']] = true;
+                    $folderBadges[] = $badge;
+                }
+                if ($item['mbox'] !== $mbox || $item['uid'] !== $uid) {
+                    $duplicates[] = ['mbox' => $item['mbox'], 'uid' => (string) $item['uid']];
+                }
+            }
+
+            $charset = !empty($h->charset) ? $h->charset : RCUBE_CHARSET;
+            $fromList = rcube_mime::decode_address_list($h->from ?? '', 1, false, $charset);
+            $fromItem = is_array($fromList) && !empty($fromList) ? reset($fromList) : [];
+            $fromEmail = (string) ($fromItem['mailto'] ?? '');
+            $fromName = trim((string) ($fromItem['name'] ?? ''));
+            if ($fromName === '') {
+                $fromName = $fromEmail !== '' ? $fromEmail : 'Unknown';
+            }
+
+            $toList = $this->formatRecipientSummary($h->to ?? '', $charset);
+            $ccList = $this->formatRecipientSummary($h->cc ?? '', $charset);
+
+            $rawDate = $h->date ?? $h->internaldate ?? '';
+            $ts = (int) ($h->timestamp ?? rcube_utils::strtotime($rawDate));
+            if ($ts <= 0 && !empty($h->internaldate)) {
+                $ts = (int) rcube_utils::strtotime($h->internaldate);
+            }
+
+            $flags = is_array($h->flags) ? array_change_key_case($h->flags, CASE_UPPER) : [];
+            $isDraft = ($mbox === $special['drafts']) || !empty($flags['DRAFT']);
+
+            $records[] = [
+                'id' => $mbox . ':' . $uid,
+                'mbox' => $mbox,
+                'uid' => (string) $uid,
+                'folder_labels' => $folderBadges,
+                'duplicates' => $duplicates,
+                'message_id' => $primary['norm_id'] !== '' ? '<' . $primary['norm_id'] . '>' : '',
+                'norm_message_id' => $primary['norm_id'],
+                'from' => [
+                    'name' => $fromName,
+                    'email' => rcube_utils::idn_to_utf8($fromEmail),
+                    'initials' => $this->computeInitials($fromName, $fromEmail),
+                    'hue' => $this->computeAvatarHue($fromEmail !== '' ? $fromEmail : $fromName),
+                ],
+                'to' => $toList,
+                'cc' => $ccList,
+                'timestamp' => $ts,
+                'date_iso' => $ts > 0 ? date('c', $ts) : '',
+                'date_short' => $this->formatShortDate($rawDate ?: ($h->internaldate ?? '')),
+                'date_full' => $this->rc->format_date($rawDate ?: ($h->internaldate ?? ''), $this->rc->config->get('date_long', 'x')),
+                'snippet' => $snippet,
+                'flags' => [
+                    'seen' => !empty($flags['SEEN']),
+                    'flagged' => !empty($flags['FLAGGED']),
+                    'answered' => !empty($flags['ANSWERED']),
+                    'draft' => $isDraft,
+                ],
+                'has_attachments' => $this->hasRealAttachments($h),
+            ];
+        }
+
+        usort($records, static function ($a, $b) {
+            if ($a['timestamp'] !== $b['timestamp']) {
+                return $a['timestamp'] <=> $b['timestamp'];
+            }
+            return strcmp($a['id'], $b['id']);
+        });
+
+        return $records;
+    }
+
+    /**
+     * Clean raw Dovecot PREVIEW (which may contain raw HTML & quoted reply blocks like in Drafts UID 9).
+     */
+    private function cleanSnippet(string $raw): string
+    {
+        $text = preg_replace('/<\s*br\s*\/?\s*>/i', ' ', $raw);
+        $text = preg_replace('/<\/\s*(p|div|li|tr|blockquote)\s*>/i', ' ', (string) $text);
+        $text = strip_tags((string) $text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        // Cut localized reply quote markers before normalizing newlines
+        $cutPatterns = [
+            '/(?:^|\s)Vào\s+ngày\s+\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}.*?viết\s*:/iu',
+            '/(?:^|\s)On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[^\n]{5,120}?wrote\s*:/i',
+            '/(?:^|\s)-{3,}\s*(?:Original Message|Forwarded message)\s*-{3,}/i',
+            '/(?:^|\s)--\s+\S/u',
+        ];
+        foreach ($cutPatterns as $pat) {
+            $split = preg_split($pat, $text, 2);
+            if (is_array($split) && count($split) > 1 && trim($split[0]) !== '') {
+                $text = $split[0];
+            }
+        }
+
+        $text = preg_replace('/\s+/u', ' ', trim($text));
+        if ($text === '') {
+            return '';
+        }
+
+        return mb_strimwidth($text, 0, 128, '...', 'UTF-8');
+    }
+
+    private function extractHeaderIds(object $header): array
+    {
+        $ids = [];
+        $sources = [
+            (string) ($header->references ?? ''),
+            (string) ($header->in_reply_to ?? ''),
+            (string) ($header->others['in-reply-to'] ?? ''),
+            (string) ($header->messageID ?? ''),
+        ];
+
+        foreach ($sources as $raw) {
+            if ($raw === '' || str_starts_with($raw, 'mid:')) {
+                continue;
+            }
+            if (preg_match_all('/<?([A-Za-z0-9.!#$%&\'*+\/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+)>?/', $raw, $m)) {
+                foreach ($m[1] as $match) {
+                    $norm = strtolower(trim($match));
+                    if ($norm !== '' && strlen($norm) <= 240) {
+                        $ids[$norm] = $norm;
+                    }
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    private function hasThreadHeaders(object $header): bool
+    {
+        return trim((string) ($header->references ?? '')) !== ''
+            || trim((string) ($header->in_reply_to ?? '')) !== ''
+            || trim((string) ($header->others['in-reply-to'] ?? '')) !== '';
+    }
+
+    private function normalizeMsgId(string $raw): string
+    {
+        if ($raw === '' || str_starts_with($raw, 'mid:')) {
+            return '';
+        }
+        if (preg_match('/<([^<>\s]+@[^<>\s]+)>/', $raw, $m)) {
+            return strtolower(trim($m[1]));
+        }
+        $clean = strtolower(trim($raw, " \t\r\n<>"));
+        return str_contains($clean, '@') ? $clean : '';
+    }
+
+    private function prioritizeSearchTerms(array $ids, int $limit): array
+    {
+        $total = count($ids);
+        if ($total <= $limit) {
+            return $ids;
+        }
+        // Keep root, immediate neighbors, and seed message IDs for widest reach
+        $head = array_slice($ids, 0, 3);
+        $tail = array_slice($ids, -($limit - 3));
+        return array_values(array_unique(array_merge($head, $tail)));
+    }
+
+    private function joinOrClauses(array $clauses): string
+    {
+        $count = count($clauses);
+        if ($count === 1) {
+            return $clauses[0];
+        }
+        $res = array_shift($clauses);
+        foreach ($clauses as $clause) {
+            $res = 'OR (' . $res . ') (' . $clause . ')';
+        }
+        return $res;
+    }
+
+    private function escapeImapSearchLiteral(string $val): string
+    {
+        $clean = preg_replace('/[\r\n"\x00-\x1F]+/', '', $val);
+        return '"' . $clean . '"';
+    }
+
+    private function decodeCleanSubject(string $raw): string
+    {
+        $subj = trim(rcube_mime::decode_header($raw));
+        return preg_replace('/\s+/u', ' ', $subj) ?? '';
+    }
+
+    private function normalizeSubject(string $raw): string
+    {
+        $subj = $this->decodeCleanSubject($raw);
+        while (preg_match('/^(?:re|fwd?|aw|tr|trl|sv|vs)\s*(?:\[\d+\])?:\s*(.*)$/iu', $subj, $m)) {
+            $subj = trim($m[1]);
+        }
+        return mb_strtolower($subj, 'UTF-8');
+    }
+
+    private function extractParticipantEmails(object $header): array
+    {
+        $emails = [];
+        $charset = !empty($header->charset) ? $header->charset : RCUBE_CHARSET;
+        foreach ([$header->from ?? '', $header->to ?? '', $header->cc ?? ''] as $raw) {
+            if ($raw === '') {
+                continue;
+            }
+            $list = rcube_mime::decode_address_list($raw, 20, false, $charset);
+            foreach ((array) $list as $item) {
+                $addr = strtolower(trim((string) ($item['mailto'] ?? '')));
+                if ($addr !== '') {
+                    $emails[$addr] = $addr;
+                }
+            }
+        }
+        return array_values($emails);
+    }
+
+    private function formatRecipientSummary(string $raw, string $charset): array
+    {
+        if (trim($raw) === '') {
+            return [];
+        }
+        $out = [];
+        $list = rcube_mime::decode_address_list($raw, 10, false, $charset);
+        foreach ((array) $list as $item) {
+            $email = rcube_utils::idn_to_utf8((string) ($item['mailto'] ?? ''));
+            $name = trim((string) ($item['name'] ?? ''));
+            if ($email === '' && $name === '') {
+                continue;
+            }
+            $out[] = [
+                'name' => $name !== '' ? $name : $email,
+                'email' => $email,
+            ];
+        }
+        return $out;
+    }
+
+    private function folderPriority(string $mbox, array $special, string $seedMbox, int $seedUid, int $uid): int
+    {
+        if ($mbox === $seedMbox && $uid === $seedUid) {
+            return 100;
+        }
+        if ($mbox === 'INBOX') {
+            return 80;
+        }
+        if ($special['archive'] !== '' && $mbox === $special['archive']) {
+            return 70;
+        }
+        if ($special['sent'] !== '' && $mbox === $special['sent']) {
+            return 60;
+        }
+        if ($special['drafts'] !== '' && $mbox === $special['drafts']) {
+            return 40;
+        }
+        return 50;
+    }
+
+    private function formatFolderBadge(string $mbox, array $special): array
+    {
+        if ($mbox === 'INBOX') {
+            return ['mbox' => $mbox, 'label' => $this->label('folder_inbox'), 'type' => 'inbox'];
+        }
+        if ($special['sent'] !== '' && $mbox === $special['sent']) {
+            return ['mbox' => $mbox, 'label' => $this->label('folder_sent'), 'type' => 'sent'];
+        }
+        if ($special['drafts'] !== '' && $mbox === $special['drafts']) {
+            return ['mbox' => $mbox, 'label' => $this->label('folder_drafts'), 'type' => 'drafts'];
+        }
+        if ($special['archive'] !== '' && $mbox === $special['archive']) {
+            return ['mbox' => $mbox, 'label' => $this->label('folder_archive'), 'type' => 'archive'];
+        }
+        return ['mbox' => $mbox, 'label' => $mbox, 'type' => 'custom'];
+    }
+
+    private function hasRealAttachments(object $header): bool
+    {
+        $ctype = strtolower((string) ($header->ctype ?? ''));
+        if (str_starts_with($ctype, 'multipart/mixed')) {
+            return true;
+        }
+        if (!empty($header->bodystructure) && is_array($header->bodystructure)) {
+            return $this->scanBodystructureForAttachment($header->bodystructure);
+        }
+        return false;
+    }
+
+    private function scanBodystructureForAttachment(array $node): bool
+    {
+        // Leaf part: [type, subtype, params, id, desc, encoding, size, ...]
+        if (isset($node[0], $node[1]) && is_string($node[0]) && is_string($node[1])) {
+            $primary = strtolower($node[0]);
+            $secondary = strtolower($node[1]);
+            $cid = isset($node[3]) && is_string($node[3]) ? trim($node[3]) : '';
+            $disp = '';
+            // Scan trailing elements for ['ATTACHMENT', ...] disposition array
+            for ($i = 7; $i < count($node); $i++) {
+                if (is_array($node[$i]) && isset($node[$i][0]) && is_string($node[$i][0])) {
+                    $upper = strtoupper($node[$i][0]);
+                    if ($upper === 'ATTACHMENT' || $upper === 'INLINE') {
+                        $disp = $upper;
+                        break;
+                    }
+                }
+            }
+            if ($disp === 'ATTACHMENT') {
+                return true;
+            }
+            if ($primary !== 'text' && $primary !== 'multipart' && $cid === '' && !($primary === 'application' && $secondary === 'pgp-signature')) {
+                return true;
+            }
+        }
+
+        foreach ($node as $child) {
+            if (is_array($child) && $this->scanBodystructureForAttachment($child)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function formatShortDate(string $raw): string
+    {
+        if ($raw === '') {
+            return '';
+        }
+        return $this->rc->format_date($raw);
+    }
+
+    private function computeInitials(string $name, string $email): string
+    {
+        $src = trim($name);
+        if ($src === '' || str_contains($src, '@')) {
+            $src = trim((string) strtok($email !== '' ? $email : $src, '@'));
+        }
+        $parts = preg_split('/[\s._-]+/u', $src, -1, PREG_SPLIT_NO_EMPTY);
+        if (empty($parts)) {
+            return '?';
+        }
+        if (count($parts) === 1) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 2, 'UTF-8'), 'UTF-8');
+        }
+        $first = mb_substr($parts[0], 0, 1, 'UTF-8');
+        $last = mb_substr($parts[count($parts) - 1], 0, 1, 'UTF-8');
+        return mb_strtoupper($first . $last, 'UTF-8');
+    }
+
+    private function computeAvatarHue(string $seed): int
+    {
+        $hues = [168, 28, 210, 145, 265, 340, 192, 18];
+        $hash = crc32(strtolower(trim($seed)));
+        return $hues[abs($hash) % count($hues)];
+    }
+
+    private function label(string $key): string
+    {
+        return (string) call_user_func($this->labelFn, $key);
+    }
+}

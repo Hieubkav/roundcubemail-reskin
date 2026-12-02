@@ -18,10 +18,13 @@ if (
     $config['language'] = $_COOKIE['rc_lang'];
 }
 
-// Enable unified quick signature popover & settings modal on Compose screen.
+// Enable unified quick signature popover & Gmail-style cross-folder conversation view.
 if (!isset($config['plugins']) || !is_array($config['plugins'])) {
     $config['plugins'] = [];
 }
 if (!in_array('satek_signature_quick', $config['plugins'], true)) {
     $config['plugins'][] = 'satek_signature_quick';
+}
+if (!in_array('satek_conversation_view', $config['plugins'], true)) {
+    $config['plugins'][] = 'satek_conversation_view';
 }

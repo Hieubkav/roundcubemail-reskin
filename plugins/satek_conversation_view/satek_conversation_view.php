@@ -1,0 +1,263 @@
+<?php
+
+require_once __DIR__ . '/lib/ConversationResolver.php';
+require_once __DIR__ . '/lib/MessageRenderer.php';
+
+/**
+ * Gmail-Grade Cross-Folder Conversation View for Satek Webmail.
+ *
+ * - Runs 100% as a standalone plugin (zero core program/ edits)
+ * - Resolves cross-folder threads across INBOX <-> Sent (excluding Drafts clutter)
+ * - Bootstraps thread timeline inside show.php while IMAP is already authenticated
+ * - Provides AJAX endpoint plugin.satek_conv_msg for lazy loading collapsed cards
+ */
+class satek_conversation_view extends rcube_plugin
+{
+    public $task = 'mail|settings';
+
+    private const PREF_KEY = 'satek_conversation_view';
+
+    /** @var rcmail */
+    private $rc;
+
+    /** @var bool */
+    private $renderingBody = false;
+
+    #[\Override]
+    public function init()
+    {
+        $this->rc = rcmail::get_instance();
+        $this->add_texts('localization/', false);
+
+        if ($this->rc->task === 'mail') {
+            if ($this->rc->action === 'preview' || $this->rc->action === 'show') {
+                $this->register_assets();
+                $this->add_hook('render_page', [$this, 'on_render_page']);
+            }
+            $this->register_action('plugin.satek_conv_msg', [$this, 'action_load_message']);
+        } elseif ($this->rc->task === 'settings') {
+            $dontOverride = (array) $this->rc->config->get('dont_override', []);
+            if (!in_array(self::PREF_KEY, $dontOverride, true)) {
+                $this->add_hook('preferences_list', [$this, 'on_preferences_list']);
+                $this->add_hook('preferences_save', [$this, 'on_preferences_save']);
+            }
+        }
+    }
+
+    private function register_assets(): void
+    {
+        if ($this->is_enabled()) {
+            $this->include_script('satek_conversation_view.js');
+        }
+    }
+
+    private function is_enabled(): bool
+    {
+        if (!$this->rc->user || empty($this->rc->user->ID)) {
+            return false;
+        }
+        $val = $this->rc->config->get(self::PREF_KEY, true);
+        return (bool) $val;
+    }
+
+    public function on_render_page($args)
+    {
+        if (($args['template'] ?? '') !== 'message' || $this->renderingBody || !$this->is_enabled()) {
+            return $args;
+        }
+
+        // Skip standalone print view or sub-part rfc822 preview
+        if ($this->rc->action === 'print' || !empty($_GET['_safe_only'])) {
+            return $args;
+        }
+
+        $msgId = rcube_utils::get_input_string('_uid', rcube_utils::INPUT_GET);
+        if ($msgId === '' || preg_match('/\.[0-9.]+$/', $msgId)) {
+            return $args;
+        }
+
+        $uid = preg_replace('/[^0-9]/', '', $msgId);
+        $mbox = (string) $this->rc->storage->get_folder();
+        if ($uid === '' || $mbox === '') {
+            return $args;
+        }
+
+        $this->renderingBody = true;
+        try {
+            $resolver = new SatekConversationResolver($this->rc, [$this, 'gettext']);
+            $conv = $resolver->resolve($mbox, $uid);
+            if (!$conv || empty($conv['messages'])) {
+                return $args;
+            }
+
+            // Pre-render the newest message if user opened an older message, so zero spinner on open
+            $preloaded = [];
+            $currentId = (string) ($conv['current']['id'] ?? '');
+            $newestId = (string) ($conv['newest_id'] ?? '');
+            $renderer = new SatekConversationMessageRenderer($this->rc);
+
+            if ($newestId !== '' && $newestId !== $currentId) {
+                foreach ($conv['messages'] as $m) {
+                    if ($m['id'] === $newestId) {
+                        $rendered = $renderer->render($m['mbox'], $m['uid'], false);
+                        if (!empty($rendered['ok'])) {
+                            $preloaded[$newestId] = $rendered;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // Always include header_detail for currently focused message so "to me" / Details works cleanly
+            foreach ($conv['messages'] as $m) {
+                if ($m['id'] === $currentId) {
+                    $renderedCur = $renderer->render($m['mbox'], $m['uid'], !empty($_GET['_safe']));
+                    if (!empty($renderedCur['ok'])) {
+                        $preloaded[$currentId] = $renderedCur;
+                    }
+                    break;
+                }
+            }
+
+            $payload = $conv + [
+                'preloaded' => $preloaded,
+                'token' => $this->rc->get_request_token(),
+                'endpoints' => [
+                    'load_message' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_msg']),
+                    'mark' => $this->rc->url(['_task' => 'mail', '_action' => 'mark']),
+                    'move' => $this->rc->url(['_task' => 'mail', '_action' => 'move']),
+                    'delete' => $this->rc->url(['_task' => 'mail', '_action' => 'delete']),
+                    'compose' => $this->rc->url(['_task' => 'mail', '_action' => 'compose']),
+                    'show' => $this->rc->url(['_task' => 'mail', '_action' => 'show']),
+                ],
+                'labels' => [
+                    'expand_all' => $this->gettext('expand_all'),
+                    'collapse_all' => $this->gettext('collapse_all'),
+                    'older_messages' => $this->gettext('older_messages'),
+                    'loading_message' => $this->gettext('loading_message'),
+                    'load_error' => $this->gettext('load_error'),
+                    'retry' => $this->gettext('retry'),
+                    'to_me' => $this->gettext('to_me'),
+                    'to_prefix' => $this->gettext('to_prefix'),
+                    'from_label' => $this->gettext('from_label'),
+                    'to_label' => $this->gettext('to_label'),
+                    'cc_label' => $this->gettext('cc_label'),
+                    'date_label' => $this->gettext('date_label'),
+                    'replyto_label' => $this->gettext('replyto_label'),
+                    'show_details' => $this->gettext('show_details'),
+                    'hide_details' => $this->gettext('hide_details'),
+                    'toggle_quotes' => $this->gettext('toggle_quotes'),
+                    'hide_quotes' => $this->gettext('hide_quotes'),
+                    'blocked_images_msg' => $this->gettext('blocked_images_msg'),
+                    'allow_images' => $this->gettext('allow_images'),
+                    'reply' => $this->gettext('reply'),
+                    'reply_all' => $this->gettext('reply_all'),
+                    'forward' => $this->gettext('forward'),
+                    'edit_draft' => $this->gettext('edit_draft'),
+                    'star' => $this->gettext('star'),
+                    'unstar' => $this->gettext('unstar'),
+                    'mark_unread' => $this->gettext('mark_unread'),
+                    'delete_msg' => $this->gettext('delete_msg'),
+                    'confirm_delete' => $this->gettext('confirm_delete'),
+                    'more_actions' => $this->gettext('more_actions'),
+                    'open_standalone' => $this->gettext('open_standalone'),
+                    'draft_badge' => $this->gettext('draft_badge'),
+                    'attachment_open' => $this->gettext('attachment_open'),
+                    'attachment_download' => $this->gettext('attachment_download'),
+                    'messages_count' => $this->gettext('messages_count'),
+                ],
+            ];
+
+            $json = json_encode(
+                $payload,
+                JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+            );
+
+            if (is_string($json) && !empty($args['content'])) {
+                $tag = '<script type="application/json" id="satek-conv-bootstrap">' . $json . '</script>';
+                if (stripos($args['content'], '</body>') !== false) {
+                    $args['content'] = preg_replace('/<\/body>/i', $tag . '</body>', $args['content'], 1);
+                } else {
+                    $args['content'] .= $tag;
+                }
+            }
+        } catch (\Throwable $e) {
+            rcube::raise_error([
+                'code' => 500,
+                'type' => 'php',
+                'message' => 'satek_conversation_view bootstrap failed: ' . $e->getMessage(),
+            ], true, false);
+        } finally {
+            $this->renderingBody = false;
+        }
+
+        return $args;
+    }
+
+    /**
+     * AJAX JSON endpoint to lazy-load a single collapsed conversation message.
+     */
+    public function action_load_message(): void
+    {
+        if (!$this->rc->user || empty($this->rc->user->ID)) {
+            $this->send_json(['ok' => false, 'error' => 'unauthorized'], 401);
+        }
+
+        if (!$this->is_enabled()) {
+            $this->send_json(['ok' => false, 'error' => 'disabled'], 403);
+        }
+
+        $mbox = rcube_utils::get_input_string('_mbox', rcube_utils::INPUT_GET);
+        $uid = rcube_utils::get_input_string('_uid', rcube_utils::INPUT_GET);
+        $safe = rcube_utils::get_input_string('_safe', rcube_utils::INPUT_GET) === '1';
+
+        if ($mbox === '' || !preg_match('/^[0-9]+$/', $uid)) {
+            $this->send_json(['ok' => false, 'error' => 'invalid_params'], 400);
+        }
+
+        $renderer = new SatekConversationMessageRenderer($this->rc);
+        $result = $renderer->render($mbox, $uid, $safe);
+
+        if (empty($result['ok'])) {
+            $this->send_json($result, 404);
+        }
+
+        $this->send_json($result, 200);
+    }
+
+    public function on_preferences_list($args)
+    {
+        if (($args['section'] ?? '') !== 'mailview') {
+            return $args;
+        }
+
+        $fieldId = self::PREF_KEY;
+        $checkbox = new html_checkbox(['name' => '_' . $fieldId, 'id' => $fieldId, 'value' => 1]);
+        $args['blocks']['main']['options'][$fieldId] = [
+            'title' => html::label($fieldId, rcube::Q($this->gettext('pref_enable'))),
+            'content' => $checkbox->show($this->is_enabled() ? 1 : 0),
+        ];
+
+        return $args;
+    }
+
+    public function on_preferences_save($args)
+    {
+        if (($args['section'] ?? '') === 'mailview') {
+            $args['prefs'][self::PREF_KEY] = !empty($_POST['_' . self::PREF_KEY]);
+        }
+
+        return $args;
+    }
+
+    private function send_json(array $payload, int $status = 200): void
+    {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code($status);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}

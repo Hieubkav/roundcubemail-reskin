@@ -3434,3 +3434,1217 @@ html.dark-mode .frame-content.satek-about {
         }
     }
 }
+
+// ---------------- Satek Gmail-Style Cross-Folder Conversation View ----------------
+
+@keyframes satek-cv-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+body.satek-conv-active {
+    background-color: #f6f8fa !important;
+
+    #layout-content > .frame-content {
+        background-color: #f6f8fa;
+    }
+
+    .satek-conv-root {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 14px 20px 84px;
+        font-family: @sogo-font-sans;
+        color: @sogo-text;
+    }
+
+    .satek-cv-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 0 0 14px;
+        padding: 2px 2px 4px;
+    }
+
+    .satek-cv-title-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .satek-cv-subject {
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 700;
+        line-height: 1.32;
+        letter-spacing: -0.015em;
+        color: @sogo-text;
+        word-break: break-word;
+    }
+
+    .satek-cv-total-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background-color: @sogo-teal-soft;
+        color: @sogo-teal-dark;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .satek-cv-header-tools {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+
+        a.extwin {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            border: 1px solid @sogo-border;
+            background-color: @sogo-surface;
+            color: @sogo-text-secondary;
+            text-decoration: none;
+            transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+
+            > .inner,
+            > span:not(.icon) {
+                display: none;
+            }
+
+            &:before {
+                font-family: 'Icons';
+                font-weight: 900;
+                content: "\f360";
+                font-size: 13px;
+                line-height: 1;
+            }
+
+            &:hover {
+                background-color: @sogo-hover;
+                color: @sogo-teal-dark;
+                border-color: #cfd8df;
+            }
+        }
+    }
+
+    .satek-cv-tool-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid @sogo-border;
+        background-color: @sogo-surface;
+        color: @sogo-text-secondary;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+
+        &:hover {
+            background-color: @sogo-hover;
+            color: @sogo-teal-dark;
+            border-color: #cfd8df;
+        }
+    }
+
+    .satek-cv-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .satek-cv-older-bar {
+        position: relative;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid @sogo-border;
+        background-color: @sogo-surface;
+        color: @sogo-text-secondary;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        box-shadow: 0 2px 0 -1px @sogo-surface, 0 3px 0 -1px @sogo-border, 0 1px 2px rgba(15, 23, 42, 0.04);
+        margin-bottom: 2px;
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+
+        &:hover {
+            background-color: @sogo-teal-hover;
+            border-color: #b8d3cf;
+            color: @sogo-teal-dark;
+        }
+    }
+
+    .satek-cv-older-count {
+        min-width: 24px;
+        height: 24px;
+        padding: 0 7px;
+        border-radius: 999px;
+        background-color: @sogo-teal-soft;
+        color: @sogo-teal-dark;
+        font-size: 0.75rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .satek-cv-card {
+        background-color: @sogo-surface;
+        border: 1px solid @sogo-border;
+        border-radius: 12px;
+        overflow: visible;
+        transition: box-shadow 150ms ease, border-color 150ms ease, background-color 150ms ease;
+
+        &.is-collapsed {
+            background-color: #fbfcfd;
+
+            &:hover {
+                background-color: @sogo-surface;
+                border-color: #cfd8df;
+                box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+            }
+        }
+
+        &.is-expanded {
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+
+        &.is-expanded.is-latest {
+            border-color: #cfd8df;
+        }
+
+        &.is-unread {
+            border-left: 3px solid @sogo-teal-dark;
+
+            .satek-cv-sender {
+                font-weight: 700;
+                color: @sogo-text;
+            }
+        }
+
+        &.is-draft {
+            border-style: dashed;
+            border-color: #e6c68a;
+        }
+    }
+
+    .satek-cv-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        flex: 0 0 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        user-select: none;
+        background-color: hsl(var(--satek-av-hue, 168), 60%, 90%);
+        color: hsl(var(--satek-av-hue, 168), 58%, 25%);
+        border: 1px solid hsl(var(--satek-av-hue, 168), 46%, 81%);
+    }
+
+    .satek-cv-collapsed-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 14px;
+        min-height: 58px;
+        border-radius: 12px;
+        cursor: pointer;
+
+        &:focus-visible {
+            outline: 2px solid @sogo-teal;
+            outline-offset: -2px;
+        }
+    }
+
+    .satek-cv-collapsed-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .satek-cv-collapsed-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .satek-cv-sender {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: @sogo-text;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 240px;
+    }
+
+    .satek-cv-folder-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 19px;
+        padding: 0 7px;
+        border-radius: 5px;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        white-space: nowrap;
+        flex-shrink: 0;
+
+        &.type-inbox {
+            background-color: @sogo-teal-soft;
+            color: @sogo-teal-dark;
+        }
+
+        &.type-sent {
+            background-color: #eef2f6;
+            color: #475569;
+        }
+
+        &.type-drafts {
+            background-color: #fef3c7;
+            color: #92400e;
+        }
+
+        &.type-archive,
+        &.type-custom {
+            background-color: #f1f5f9;
+            color: #475569;
+        }
+    }
+
+    .satek-cv-meta-right {
+        margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+
+    .satek-cv-clip:before {
+        font-family: 'Icons';
+        font-weight: 900;
+        content: "\f0c6";
+        font-size: 12px;
+        color: @sogo-text-muted;
+    }
+
+    .satek-cv-date {
+        font-size: 0.75rem;
+        color: @sogo-text-muted;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .satek-cv-snippet {
+        font-size: 0.8125rem;
+        color: @sogo-text-secondary;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.4;
+    }
+
+    .satek-cv-expanded-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px 16px 11px;
+        border-bottom: 1px solid @sogo-border-subtle;
+    }
+
+    .satek-cv-head-info {
+        flex: 1 1 auto;
+        min-width: 0;
+        cursor: pointer;
+    }
+
+    .satek-cv-head-top {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px 8px;
+
+        .satek-cv-sender {
+            max-width: none;
+        }
+    }
+
+    .satek-cv-email {
+        font-size: 0.78rem;
+        color: @sogo-text-muted;
+        word-break: break-all;
+    }
+
+    .satek-cv-head-sub {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 2px;
+        font-size: 0.78rem;
+        color: @sogo-text-muted;
+    }
+
+    .satek-cv-sub-to {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 100%;
+    }
+
+    .satek-cv-details-toggle {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        border: 0;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: @sogo-text-muted;
+        flex-shrink: 0;
+        transition: background-color 120ms ease, color 120ms ease;
+
+        &:before {
+            font-family: 'Icons';
+            font-weight: 900;
+            content: "\f078";
+            font-size: 10px;
+            transition: transform 140ms ease;
+        }
+
+        &.is-open:before {
+            transform: rotate(180deg);
+        }
+
+        &:hover {
+            background-color: @sogo-hover;
+            color: @sogo-text;
+        }
+    }
+
+    .satek-cv-card-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        margin-left: auto;
+    }
+
+    .satek-cv-icon-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        border: 0;
+        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: @sogo-text-secondary;
+        flex-shrink: 0;
+        transition: background-color 120ms ease, color 120ms ease;
+
+        &:hover {
+            background-color: @sogo-hover;
+            color: @sogo-text;
+        }
+    }
+
+    .satek-cv-star {
+        &:before {
+            font-family: 'Icons';
+            font-weight: 400;
+            content: "\f005";
+            font-size: 13px;
+        }
+
+        &.is-starred {
+            color: #d97706;
+
+            &:before {
+                font-weight: 900;
+            }
+        }
+    }
+
+    .satek-cv-reply-btn:before {
+        font-family: 'Icons';
+        font-weight: 900;
+        content: "\f3e5";
+        font-size: 13px;
+    }
+
+    .satek-cv-more-btn:before {
+        font-family: 'Icons';
+        font-weight: 900;
+        content: "\f142";
+        font-size: 13px;
+    }
+
+    .satek-cv-edit-chip {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 7px;
+        border: 1px solid #e6c68a;
+        background-color: #fffbeb;
+        color: #92400e;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+            background-color: #fef3c7;
+        }
+    }
+
+    .satek-cv-more-wrap {
+        position: relative;
+    }
+
+    .satek-cv-more-menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 40;
+        min-width: 196px;
+        padding: 6px;
+        border-radius: 10px;
+        background-color: @sogo-surface;
+        border: 1px solid @sogo-border;
+        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.08);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+
+        button {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            text-align: left;
+            padding: 8px 10px;
+            border: 0;
+            background: transparent;
+            border-radius: 7px;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            color: @sogo-text;
+            cursor: pointer;
+            transition: background-color 110ms ease;
+
+            &:hover {
+                background-color: @sogo-hover;
+            }
+
+            &.is-danger {
+                color: #dc2626;
+
+                &:hover {
+                    background-color: #fef2f2;
+                }
+            }
+        }
+    }
+
+    .satek-cv-details-box {
+        margin: 10px 16px 0;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid @sogo-border-subtle;
+        background-color: #f8fafb;
+        font-size: 0.78rem;
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            text-align: right;
+            padding: 2px 10px 2px 0;
+            color: @sogo-text-muted;
+            font-weight: 600;
+            white-space: nowrap;
+            vertical-align: top;
+            width: 88px;
+        }
+
+        td {
+            padding: 2px 0;
+            color: @sogo-text;
+            word-break: break-word;
+        }
+    }
+
+    .satek-cv-notice {
+        margin: 10px 16px 0;
+        padding: 8px 12px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 0.8125rem;
+
+        &.is-remote {
+            background-color: #f1f5f9;
+            border: 1px solid #dbe4ec;
+            color: #334155;
+        }
+
+        &.is-draft {
+            background-color: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+        }
+    }
+
+    .satek-cv-notice-btn {
+        padding: 4px 10px;
+        border-radius: 6px;
+        border: 1px solid @sogo-border;
+        background-color: @sogo-surface;
+        color: @sogo-teal-dark;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+            background-color: @sogo-teal-hover;
+            border-color: @sogo-teal;
+        }
+    }
+
+    .satek-cv-card-body {
+        padding: 12px 16px 16px;
+    }
+
+    .satek-cv-loading {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 4px;
+        font-size: 0.84rem;
+        color: @sogo-text-muted;
+    }
+
+    .satek-cv-spinner {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid @sogo-border;
+        border-top-color: @sogo-teal-dark;
+        animation: satek-cv-spin 0.7s linear infinite;
+    }
+
+    .satek-cv-error {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #fecaca;
+        background-color: #fef2f2;
+        color: #b91c1c;
+        font-size: 0.8125rem;
+    }
+
+    iframe.satek-cv-frame {
+        display: block;
+        width: 100%;
+        min-height: 40px;
+        border: 0;
+        background: transparent;
+        overflow: hidden;
+    }
+
+    .satek-cv-attachments {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid @sogo-border-subtle;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 10px;
+    }
+
+    .satek-cv-att-card {
+        display: flex;
+        align-items: stretch;
+        border: 1px solid @sogo-border;
+        border-radius: 10px;
+        background-color: #f8fafb;
+        overflow: hidden;
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+
+        &:hover {
+            border-color: #bfd3d0;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+        }
+    }
+
+    .satek-cv-att-main {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        text-decoration: none;
+        color: inherit;
+    }
+
+    .satek-cv-att-thumb {
+        width: 36px;
+        height: 36px;
+        border-radius: 6px;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .satek-cv-att-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background-color: @sogo-teal-soft;
+        color: @sogo-teal-dark;
+
+        &:before {
+            font-family: 'Icons';
+            font-weight: 900;
+            content: "\f15b";
+            font-size: 14px;
+        }
+
+        &.pdf:before {
+            content: "\f1c1";
+        }
+
+        &.image:before {
+            content: "\f1c5";
+        }
+
+        &.zip:before,
+        &.rar:before,
+        &.gz:before,
+        &.7z:before {
+            content: "\f1c6";
+        }
+
+        &.doc:before,
+        &.docx:before {
+            content: "\f1c2";
+        }
+
+        &.xls:before,
+        &.xlsx:before,
+        &.csv:before {
+            content: "\f1c3";
+        }
+
+        &.ppt:before,
+        &.pptx:before {
+            content: "\f1c4";
+        }
+
+        &.audio:before {
+            content: "\f1c7";
+        }
+
+        &.video:before {
+            content: "\f1c8";
+        }
+    }
+
+    .satek-cv-att-meta {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .satek-cv-att-name {
+        font-size: 0.8rem;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: @sogo-text;
+    }
+
+    .satek-cv-att-size {
+        font-size: 0.72rem;
+        color: @sogo-text-muted;
+    }
+
+    .satek-cv-att-dl {
+        width: 36px;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-left: 1px solid @sogo-border-subtle;
+        color: @sogo-text-secondary;
+        text-decoration: none;
+        transition: background-color 120ms ease, color 120ms ease;
+
+        &:before {
+            font-family: 'Icons';
+            font-weight: 900;
+            content: "\f019";
+            font-size: 13px;
+        }
+
+        &:hover {
+            background-color: @sogo-hover;
+            color: @sogo-teal-dark;
+        }
+    }
+
+    .satek-cv-bottom-actions {
+        margin-top: 14px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .satek-cv-action-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 18px;
+        border-radius: 999px;
+        border: 1px solid @sogo-border;
+        background-color: @sogo-surface;
+        color: @sogo-text;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+
+        .ico:before {
+            font-family: 'Icons';
+            font-weight: 900;
+            font-size: 12px;
+        }
+
+        .ico-reply:before {
+            content: "\f3e5";
+        }
+
+        .ico-replyall:before {
+            content: "\f122";
+        }
+
+        .ico-forward:before {
+            content: "\f064";
+        }
+
+        &:hover {
+            background-color: @sogo-teal-hover;
+            border-color: @sogo-teal;
+            color: @sogo-teal-dark;
+        }
+
+        &.is-primary {
+            background-color: @sogo-teal-dark;
+            border-color: @sogo-teal-dark;
+            color: #ffffff;
+
+            &:hover {
+                background-color: @sogo-teal;
+                border-color: @sogo-teal;
+                color: #ffffff;
+            }
+        }
+    }
+}
+
+html.dark-mode body.satek-conv-active {
+    background-color: #14181c !important;
+
+    #layout-content > .frame-content {
+        background-color: #14181c;
+    }
+
+    .satek-conv-root {
+        color: @sogo-dm-text;
+    }
+
+    .satek-cv-subject {
+        color: @sogo-dm-text;
+    }
+
+    .satek-cv-total-pill {
+        background-color: @sogo-dm-teal-soft;
+        color: @sogo-dm-teal-accent;
+    }
+
+    .satek-cv-header-tools a.extwin,
+    .satek-cv-tool-btn {
+        background-color: @sogo-dm-surface;
+        border-color: @sogo-dm-border;
+        color: @sogo-dm-text-secondary;
+
+        &:hover {
+            background-color: @sogo-dm-hover;
+            color: @sogo-dm-teal-accent;
+            border-color: #3a4652;
+        }
+    }
+
+    .satek-cv-older-bar {
+        background-color: @sogo-dm-surface;
+        border-color: @sogo-dm-border;
+        color: @sogo-dm-text-secondary;
+        box-shadow: 0 2px 0 -1px @sogo-dm-surface, 0 3px 0 -1px @sogo-dm-border;
+
+        &:hover {
+            background-color: @sogo-dm-hover;
+            border-color: @sogo-dm-teal-accent;
+            color: @sogo-dm-teal-accent;
+        }
+    }
+
+    .satek-cv-older-count {
+        background-color: @sogo-dm-teal-soft;
+        color: @sogo-dm-teal-accent;
+    }
+
+    .satek-cv-card {
+        background-color: @sogo-dm-surface;
+        border-color: @sogo-dm-border;
+
+        &.is-collapsed {
+            background-color: #171c20;
+
+            &:hover {
+                background-color: @sogo-dm-surface;
+                border-color: #3a4652;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+            }
+        }
+
+        &.is-expanded {
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+        }
+
+        &.is-expanded.is-latest {
+            border-color: #394552;
+        }
+
+        &.is-unread {
+            border-left-color: @sogo-dm-teal-accent;
+
+            .satek-cv-sender {
+                color: @sogo-dm-text;
+            }
+        }
+
+        &.is-draft {
+            border-color: #7c5c26;
+        }
+    }
+
+    .satek-cv-avatar {
+        background-color: hsla(var(--satek-av-hue, 168), 52%, 42%, 0.28);
+        color: hsl(var(--satek-av-hue, 168), 72%, 78%);
+        border-color: hsla(var(--satek-av-hue, 168), 52%, 52%, 0.36);
+    }
+
+    .satek-cv-sender {
+        color: @sogo-dm-text;
+    }
+
+    .satek-cv-folder-pill {
+        &.type-inbox {
+            background-color: @sogo-dm-teal-soft;
+            color: @sogo-dm-teal-accent;
+        }
+
+        &.type-sent {
+            background-color: rgba(148, 163, 184, 0.16);
+            color: #cbd5e1;
+        }
+
+        &.type-drafts {
+            background-color: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+        }
+
+        &.type-archive,
+        &.type-custom {
+            background-color: rgba(148, 163, 184, 0.14);
+            color: @sogo-dm-text-secondary;
+        }
+    }
+
+    .satek-cv-clip:before,
+    .satek-cv-date,
+    .satek-cv-email,
+    .satek-cv-head-sub,
+    .satek-cv-details-toggle {
+        color: @sogo-dm-text-muted;
+    }
+
+    .satek-cv-snippet {
+        color: @sogo-dm-text-secondary;
+    }
+
+    .satek-cv-expanded-head {
+        border-bottom-color: @sogo-dm-border-subtle;
+    }
+
+    .satek-cv-details-toggle:hover,
+    .satek-cv-icon-btn:hover {
+        background-color: @sogo-dm-hover;
+        color: @sogo-dm-text;
+    }
+
+    .satek-cv-icon-btn {
+        color: @sogo-dm-text-secondary;
+    }
+
+    .satek-cv-star.is-starred {
+        color: #facc15;
+    }
+
+    .satek-cv-edit-chip {
+        background-color: rgba(245, 158, 11, 0.16);
+        border-color: rgba(245, 158, 11, 0.4);
+        color: #fbbf24;
+    }
+
+    .satek-cv-more-menu {
+        background-color: @sogo-dm-surface-alt;
+        border-color: @sogo-dm-border;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+
+        button {
+            color: @sogo-dm-text;
+
+            &:hover {
+                background-color: @sogo-dm-hover;
+            }
+
+            &.is-danger {
+                color: #f87171;
+
+                &:hover {
+                    background-color: rgba(248, 113, 113, 0.14);
+                }
+            }
+        }
+    }
+
+    .satek-cv-details-box {
+        background-color: @sogo-dm-surface-alt;
+        border-color: @sogo-dm-border;
+
+        th {
+            color: @sogo-dm-text-muted;
+        }
+
+        td {
+            color: @sogo-dm-text;
+        }
+    }
+
+    .satek-cv-notice {
+        &.is-remote {
+            background-color: rgba(148, 163, 184, 0.12);
+            border-color: @sogo-dm-border;
+            color: @sogo-dm-text-secondary;
+        }
+
+        &.is-draft {
+            background-color: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.32);
+            color: #fbbf24;
+        }
+    }
+
+    .satek-cv-notice-btn {
+        background-color: @sogo-dm-surface;
+        border-color: @sogo-dm-border;
+        color: @sogo-dm-teal-accent;
+
+        &:hover {
+            background-color: @sogo-dm-hover;
+            border-color: @sogo-dm-teal-accent;
+        }
+    }
+
+    .satek-cv-loading {
+        color: @sogo-dm-text-muted;
+    }
+
+    .satek-cv-spinner {
+        border-color: @sogo-dm-border;
+        border-top-color: @sogo-dm-teal-accent;
+    }
+
+    .satek-cv-error {
+        background-color: rgba(248, 113, 113, 0.12);
+        border-color: rgba(248, 113, 113, 0.35);
+        color: #fca5a5;
+    }
+
+    .satek-cv-attachments {
+        border-top-color: @sogo-dm-border-subtle;
+    }
+
+    .satek-cv-att-card {
+        background-color: @sogo-dm-surface-alt;
+        border-color: @sogo-dm-border;
+
+        &:hover {
+            border-color: @sogo-dm-teal-accent;
+        }
+    }
+
+    .satek-cv-att-icon {
+        background-color: @sogo-dm-teal-soft;
+        color: @sogo-dm-teal-accent;
+    }
+
+    .satek-cv-att-name {
+        color: @sogo-dm-text;
+    }
+
+    .satek-cv-att-size {
+        color: @sogo-dm-text-muted;
+    }
+
+    .satek-cv-att-dl {
+        border-left-color: @sogo-dm-border;
+        color: @sogo-dm-text-secondary;
+
+        &:hover {
+            background-color: @sogo-dm-hover;
+            color: @sogo-dm-teal-accent;
+        }
+    }
+
+    .satek-cv-action-pill {
+        background-color: @sogo-dm-surface;
+        border-color: @sogo-dm-border;
+        color: @sogo-dm-text;
+
+        &:hover {
+            background-color: @sogo-dm-hover;
+            border-color: @sogo-dm-teal-accent;
+            color: @sogo-dm-teal-accent;
+        }
+
+        &.is-primary {
+            background-color: @sogo-dm-teal-accent;
+            border-color: @sogo-dm-teal-accent;
+            color: #102421;
+
+            &:hover {
+                filter: brightness(1.06);
+                color: #102421;
+            }
+        }
+    }
+}
+
+@media screen and (max-width: 480px) {
+    body.satek-conv-active {
+        .satek-conv-root {
+            padding: 10px 10px 84px;
+        }
+
+        .satek-cv-subject {
+            font-size: 1.125rem;
+        }
+
+        .satek-cv-collapsed-row {
+            padding: 10px;
+            gap: 10px;
+        }
+
+        .satek-cv-expanded-head {
+            padding: 12px 12px 10px;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .satek-cv-card-actions {
+            margin-left: auto;
+        }
+
+        .satek-cv-icon-btn {
+            width: 36px;
+            height: 36px;
+        }
+
+        .satek-cv-details-toggle {
+            width: 30px;
+            height: 30px;
+        }
+
+        .satek-cv-details-box,
+        .satek-cv-notice {
+            margin-left: 12px;
+            margin-right: 12px;
+        }
+
+        .satek-cv-card-body {
+            padding: 10px 12px 14px;
+        }
+
+        .satek-cv-attachments {
+            grid-template-columns: 1fr;
+        }
+
+        .satek-cv-att-dl {
+            width: 44px;
+        }
+
+        .satek-cv-bottom-actions {
+            gap: 8px;
+        }
+
+        .satek-cv-action-pill {
+            flex: 1 1 auto;
+            justify-content: center;
+            height: 44px;
+            padding: 0 14px;
+        }
+    }
+}
