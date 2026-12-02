@@ -413,11 +413,11 @@ class SatekConversationResolver
      */
     private function fetchPreviews(string $folder, array $uids): array
     {
-        $conn = $this->storage->conn;
-        if (empty($uids) || !$conn->hasCapability('PREVIEW')) {
+        if (empty($uids) || !$this->storage->get_capability('PREVIEW')) {
             return [];
         }
 
+        $conn = $this->storage->conn;
         if (!$conn->select($folder)) {
             return [];
         }
