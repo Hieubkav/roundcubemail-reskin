@@ -950,12 +950,14 @@ a {
     }
 
     // SOGo-style docked teal user card at top-left (spans topbar 52px + subheader 44px = 96px)
-    body.sogo-docked-sidebar .ui-widget-overlay {
+    body.sogo-docked-sidebar .ui-widget-overlay,
+    body.sogo-docked-sidebar .ui-widget-overlay.ui-front {
         z-index: 1045 !important;
     }
 
-    body.sogo-docked-sidebar .ui-dialog {
-        z-index: 1050 !important;
+    body.sogo-docked-sidebar .ui-dialog,
+    body.sogo-docked-sidebar .ui-dialog.ui-front {
+        z-index: 1060 !important;
     }
 
     body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
@@ -5416,8 +5418,10 @@ html.dark-mode body.satek-conv-active {
             border-right-color: @sogo-dm-border-subtle !important;
         }
 
+        .tox .tox-sidebar-wrap,
+        .tox .tox-edit-area,
         .tox .tox-edit-area__iframe {
-            background-color: transparent !important;
+            background-color: @sogo-dm-surface-alt !important;
         }
 
         .tox .tox-tbtn,

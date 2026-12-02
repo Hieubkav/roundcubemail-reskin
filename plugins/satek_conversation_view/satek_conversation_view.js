@@ -958,7 +958,14 @@
             try {
                 var edDoc = ed && typeof ed.getDoc === 'function' ? ed.getDoc() : null;
                 if (edDoc && edDoc.documentElement) {
+                    var dmBg = satekDark ? '#1e1a16' : '#22282f';
                     edDoc.documentElement.classList.toggle('dark-mode', dark);
+                    edDoc.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+                    edDoc.documentElement.style.backgroundColor = dark ? dmBg : '#ffffff';
+                    if (edDoc.body) {
+                        edDoc.body.style.backgroundColor = dark ? dmBg : '#ffffff';
+                        edDoc.body.style.color = dark ? '#e5ebf0' : '#1f2933';
+                    }
                 }
             } catch (err) { /* ignore */ }
         }
@@ -1395,10 +1402,11 @@
             var sizes = (Array.isArray(cfg.fontsize_formats) && cfg.fontsize_formats.length)
                 ? cfg.fontsize_formats.join(' ')
                 : '8pt 9pt 10pt 11pt 12pt 14pt 18pt 24pt 36pt';
+            var dmBg = satekDark ? '#1e1a16' : '#22282f';
             var contentStyle = (cfg.content_style || '')
-                + ' body{margin:10px 14px;background:transparent !important;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.6;}'
-                + ' html,html.dark-mode,html.dark-mode body{background:transparent !important;}'
-                + ' html.dark-mode body,html.dark-mode .mce-content-body{color:#e5ebf0 !important;}'
+                + ' html{background:#ffffff;color:#1f2933;color-scheme:light;}'
+                + ' body{margin:10px 14px;background:#ffffff;color:#1f2933;font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:14px;line-height:1.6;}'
+                + ' html.dark-mode,html.dark-mode body,html.dark-mode .mce-content-body{background:' + dmBg + ' !important;background-color:' + dmBg + ' !important;color:#e5ebf0 !important;color-scheme:dark !important;}'
                 + ' .mce-content-body[data-mce-placeholder]:not(.mce-visualblocks)::before{color:#9aa5b1;font-style:normal;left:14px;}';
 
             var syncTimer = null;

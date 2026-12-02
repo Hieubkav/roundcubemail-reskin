@@ -7538,11 +7538,13 @@ a:hover {
     padding-left: 0;
     border-left: 0;
   }
-  body.sogo-docked-sidebar .ui-widget-overlay {
+  body.sogo-docked-sidebar .ui-widget-overlay,
+  body.sogo-docked-sidebar .ui-widget-overlay.ui-front {
     z-index: 1045 !important;
   }
-  body.sogo-docked-sidebar .ui-dialog {
-    z-index: 1050 !important;
+  body.sogo-docked-sidebar .ui-dialog,
+  body.sogo-docked-sidebar .ui-dialog.ui-front {
+    z-index: 1060 !important;
   }
   body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
     margin-top: -60px;
@@ -11522,8 +11524,10 @@ html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .t
 html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-toolbar__group:not(:last-of-type) {
   border-right-color: #221d18 !important;
 }
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-sidebar-wrap,
+html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-edit-area,
 html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-edit-area__iframe {
-  background-color: transparent !important;
+  background-color: #1e1a16 !important;
 }
 html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn,
 html.dark-mode body.satek-conv-active .satek-cv-composer.has-rich-editor .tox .tox-tbtn--bespoke,
