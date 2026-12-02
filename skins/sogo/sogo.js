@@ -153,6 +153,39 @@
                     attachChip.parentNode.removeChild(attachChip);
                 }
 
+                // Ensure every row always exposes a clickable Star in td.flags even when coltypes.flag starts hidden
+                var flagsCell = tr.querySelector('td.flags');
+                if (flagsCell) {
+                    var rcRow = (uid !== undefined && rcRows[uid]) ? rcRows[uid] : null;
+                    var existingFlag = flagsCell.querySelector('span.flagged, span.unflagged');
+                    if (!existingFlag) {
+                        var isFlagged = tr.classList.contains('flagged') || !!(rcRow && rcRow.flagged);
+                        var flagState = isFlagged ? 'flagged' : 'unflagged';
+                        var flagLabel = (typeof rc.get_label === 'function') ? rc.get_label(flagState) : '';
+                        existingFlag = document.createElement('span');
+                        existingFlag.id = 'flagicn' + (tr.id || ('rcmrow' + String(uid || '')));
+                        existingFlag.className = flagState;
+                        if (flagLabel) {
+                            existingFlag.setAttribute('title', flagLabel);
+                            existingFlag.setAttribute('aria-label', flagLabel);
+                        }
+                        existingFlag.onclick = function (e) {
+                            if (e) {
+                                if (typeof e.preventDefault === 'function') { e.preventDefault(); }
+                                if (typeof e.stopPropagation === 'function') { e.stopPropagation(); }
+                            }
+                            if (rc && typeof rc.command === 'function') {
+                                rc.command('toggle_flag', uid);
+                            }
+                            return false;
+                        };
+                        flagsCell.insertBefore(existingFlag, flagsCell.firstChild);
+                    }
+                    if (rcRow && !rcRow.flagicon) {
+                        rcRow.flagicon = existingFlag;
+                    }
+                }
+
                 return { meta: meta, wrap: wrap, fromto: fromto };
             }
 
@@ -787,8 +820,11 @@
             if (active && (active.matches('input, textarea, select') || active.isContentEditable)) {
                 return;
             }
-            if (document.querySelector('.popupmenu.show, .popupmenu:not(.hidden)[style*="display: block"], .ui-dialog:visible, .popover:visible')) {
-                return;
+            var openOverlays = document.querySelectorAll('.popupmenu.show, .popupmenu:not(.hidden), .ui-dialog, .popover');
+            for (var oi = 0; oi < openOverlays.length; oi++) {
+                if (openOverlays[oi].offsetParent !== null) {
+                    return;
+                }
             }
             e.preventDefault();
             returnToListStage();
@@ -1179,11 +1215,21 @@
             }
         }
         if (layoutMenu && !layoutMenu.querySelector('.sogo-topbar-date')) {
+            var isComposeView = body.classList.contains('task-mail') && body.classList.contains('action-compose');
             var userBadge = document.createElement('a');
-            userBadge.className = 'sogo-topbar-user';
-            userBadge.href = '?_task=settings';
-            userBadge.setAttribute('title', settingsShortcutLabel());
-            userBadge.setAttribute('aria-label', settingsShortcutLabel());
+            if (isComposeView) {
+                var backInboxLabel = inboxShortcutLabel();
+                userBadge.className = 'sogo-topbar-user sogo-topbar-back-inbox';
+                userBadge.href = '?_task=mail&_mbox=INBOX';
+                userBadge.setAttribute('title', backInboxLabel);
+                userBadge.setAttribute('aria-label', backInboxLabel);
+                userBadge.setAttribute('role', 'button');
+            } else {
+                userBadge.className = 'sogo-topbar-user';
+                userBadge.href = '?_task=settings';
+                userBadge.setAttribute('title', settingsShortcutLabel());
+                userBadge.setAttribute('aria-label', settingsShortcutLabel());
+            }
 
             var now = new Date();
             var lang = (html.getAttribute('lang') || navigator.language || 'vi').toLowerCase();
