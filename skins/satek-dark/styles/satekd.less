@@ -3777,10 +3777,39 @@ html.dark-mode .frame-content.satek-sig-modal {
     }
 }
 
+// Keep conversation reading pane inside a single scroll container (.frame-content)
+html.iframe.satek-conv-html,
+html.iframe body.satek-conv-active {
+    overflow: hidden !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    position: relative;
+
+    @supports (overflow: clip) {
+        overflow: clip !important;
+    }
+}
+
 body.satek-conv-active {
     background-color: @sogo-surface !important;
 
+    html.iframe & #layout-content {
+        position: relative;
+        height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
+
+        @supports (overflow: clip) {
+            overflow: clip !important;
+        }
+    }
+
     #layout-content > .frame-content {
+        position: relative;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
         background-color: @sogo-surface;
         padding: 0 !important;
         max-width: none !important;
@@ -3788,6 +3817,7 @@ body.satek-conv-active {
     }
 
     .satek-conv-root {
+        position: relative;
         max-width: none;
         width: 100%;
         margin: 0;
@@ -4679,6 +4709,7 @@ body.satek-conv-active {
     }
 
     .satek-cv-composer {
+        position: relative;
         margin-top: 14px;
         margin-left: 58px;
         border: 1px solid @sogo-border;
@@ -6166,6 +6197,15 @@ body.task-mail.action-none #messagelist > tbody > tr.flagged {
     }
 
     body.task-mail.action-none.sogo-stage-reading {
+        &,
+        & > #layout {
+            overflow: hidden !important;
+
+            @supports (overflow: clip) {
+                overflow: clip !important;
+            }
+        }
+
         #layout-list {
             display: none !important;
         }
@@ -6176,6 +6216,21 @@ body.task-mail.action-none #messagelist > tbody > tr.flagged {
             width: auto !important;
             max-width: none !important;
             min-width: 0 !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+
+            @supports (overflow: clip) {
+                overflow: clip !important;
+            }
+
+            & > .iframe-wrapper {
+                min-height: 0 !important;
+                overflow: hidden !important;
+
+                @supports (overflow: clip) {
+                    overflow: clip !important;
+                }
+            }
 
             & > .header {
                 justify-content: space-between !important;

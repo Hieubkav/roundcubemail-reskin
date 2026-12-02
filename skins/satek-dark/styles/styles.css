@@ -9879,16 +9879,46 @@ html.dark-mode .frame-content.satek-sig-modal .satek-sig-actions .btn-primary.ma
     transform: rotate(360deg);
   }
 }
+html.iframe.satek-conv-html,
+html.iframe body.satek-conv-active {
+  overflow: hidden !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  position: relative;
+}
+@supports (overflow: clip) {
+  html.iframe.satek-conv-html,
+  html.iframe body.satek-conv-active {
+    overflow: clip !important;
+  }
+}
 body.satek-conv-active {
   background-color: #ffffff !important;
 }
+html.iframe body.satek-conv-active #layout-content {
+  position: relative;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+@supports (overflow: clip) {
+  html.iframe body.satek-conv-active #layout-content {
+    overflow: clip !important;
+  }
+}
 body.satek-conv-active #layout-content > .frame-content {
+  position: relative;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background-color: #ffffff;
   padding: 0 !important;
   max-width: none !important;
   width: 100%;
 }
 body.satek-conv-active .satek-conv-root {
+  position: relative;
   max-width: none;
   width: 100%;
   margin: 0;
@@ -10658,6 +10688,7 @@ body.satek-conv-active .satek-cv-action-pill.is-primary:hover {
   color: #ffffff;
 }
 body.satek-conv-active .satek-cv-composer {
+  position: relative;
   margin-top: 14px;
   margin-left: 58px;
   border: 1px solid #e6ebee;
@@ -11953,6 +11984,16 @@ body.task-mail.action-none #messagelist > tbody > tr.flagged.selected > td.flags
   body.task-mail.action-none:not(.sogo-stage-reading) #layout-content {
     display: none !important;
   }
+  body.task-mail.action-none.sogo-stage-reading,
+  body.task-mail.action-none.sogo-stage-reading > #layout {
+    overflow: hidden !important;
+  }
+  @supports (overflow: clip) {
+    body.task-mail.action-none.sogo-stage-reading,
+    body.task-mail.action-none.sogo-stage-reading > #layout {
+      overflow: clip !important;
+    }
+  }
   body.task-mail.action-none.sogo-stage-reading #layout-list {
     display: none !important;
   }
@@ -11962,6 +12003,22 @@ body.task-mail.action-none #messagelist > tbody > tr.flagged.selected > td.flags
     width: auto !important;
     max-width: none !important;
     min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  @supports (overflow: clip) {
+    body.task-mail.action-none.sogo-stage-reading #layout-content {
+      overflow: clip !important;
+    }
+  }
+  body.task-mail.action-none.sogo-stage-reading #layout-content > .iframe-wrapper {
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  @supports (overflow: clip) {
+    body.task-mail.action-none.sogo-stage-reading #layout-content > .iframe-wrapper {
+      overflow: clip !important;
+    }
   }
   body.task-mail.action-none.sogo-stage-reading #layout-content > .header {
     justify-content: space-between !important;

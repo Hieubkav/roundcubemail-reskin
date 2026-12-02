@@ -209,6 +209,7 @@
         }
 
         // Load any other initially expanded unread/last messages immediately
+        document.documentElement.classList.add('satek-conv-html');
         document.body.classList.add('satek-conv-active');
         frameContent.innerHTML = '';
         var root = document.createElement('div');
