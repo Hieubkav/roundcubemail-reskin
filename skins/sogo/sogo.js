@@ -12,6 +12,131 @@
         document.cookie = 'rc_skin=sogo;path=/;max-age=31536000;samesite=lax';
     } catch (e) { /* ignore */ }
 
+    // Gmail-inspired thread indentation, reply count pills, and flicker-free hover sync
+    function patchThreadList() {
+        var rc = window.rcmail;
+        if (!rc || rc._sogoThreadPatched) {
+            return;
+        }
+        rc._sogoThreadPatched = true;
+        rc.calculate_thread_padding = function (level) {
+            var depth = Math.max(1, Math.min(4, Number(level) || 1));
+            return (6 + (depth - 1) * 12) + 'px';
+        };
+
+        var syncPending = false;
+        function syncThreadMetadata() {
+            syncPending = false;
+            var tbody = document.querySelector('#messagelist > tbody');
+            if (!tbody) {
+                return;
+            }
+            var rows = tbody.children;
+            var rcRows = rc.message_list && rc.message_list.rows ? rc.message_list.rows : {};
+            var curRoot = null;
+            var curCount = 0;
+            var lastChild = null;
+
+            function finalizeGroup() {
+                if (lastChild) {
+                    lastChild.classList.add('sogo-thread-last');
+                }
+                if (curRoot) {
+                    var subjCell = curRoot.querySelector('td.subject');
+                    var fromto = subjCell && subjCell.querySelector('span.fromto');
+                    var existing = subjCell && subjCell.querySelector('.sogo-thread-count');
+                    if (curCount > 1 && subjCell && fromto) {
+                        if (!existing) {
+                            existing = document.createElement('span');
+                            existing.className = 'sogo-thread-count';
+                            fromto.insertAdjacentElement('afterend', existing);
+                        }
+                        existing.textContent = String(curCount);
+                    } else if (existing && existing.parentNode) {
+                        existing.parentNode.removeChild(existing);
+                    }
+                }
+            }
+
+            for (var i = 0; i < rows.length; i++) {
+                var tr = rows[i];
+                if (tr.tagName !== 'TR') {
+                    continue;
+                }
+                tr.classList.remove('sogo-thread-child', 'sogo-thread-last');
+                var uid = tr.uid;
+                var rowObj = (uid !== undefined && rcRows[uid]) ? rcRows[uid] : null;
+                var depth = rowObj ? (rowObj.depth || 0) : (tr.querySelector('td.subject[style*="padding-left"]') ? 1 : 0);
+
+                if (depth > 0) {
+                    tr.classList.add('sogo-thread-child');
+                    curCount++;
+                    lastChild = tr;
+                } else {
+                    finalizeGroup();
+                    curRoot = tr;
+                    curCount = 1;
+                    lastChild = null;
+                }
+            }
+            finalizeGroup();
+        }
+
+        function scheduleThreadSync() {
+            if (syncPending) {
+                return;
+            }
+            syncPending = true;
+            var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+            raf(syncThreadMetadata);
+        }
+
+        if (typeof rc.addEventListener === 'function') {
+            rc.addEventListener('insertrow', function (p) {
+                if (p && p.row && p.row.obj && p.row.depth > 0) {
+                    p.row.obj.classList.add('sogo-thread-child');
+                }
+                scheduleThreadSync();
+            });
+            rc.addEventListener('init_threads', scheduleThreadSync);
+            rc.addEventListener('listupdate', scheduleThreadSync);
+            rc.addEventListener('expandcollapse', scheduleThreadSync);
+            rc.addEventListener('skin-message-list-hover-menu', function (p) {
+                if (!p || !p.record) {
+                    return;
+                }
+                var tbodyEl = p.record.parentElement;
+                if (tbodyEl) {
+                    var prev = tbodyEl.querySelector('tr.sogo-row-hovered');
+                    if (prev && prev !== p.record) {
+                        prev.classList.remove('sogo-row-hovered');
+                    }
+                }
+                p.record.classList.add('sogo-row-hovered');
+                if (!p.record.dataset.sogoHoverBound) {
+                    p.record.dataset.sogoHoverBound = '1';
+                    p.record.addEventListener('mouseleave', function (ev) {
+                        var rel = ev.relatedTarget;
+                        if (!rel || !rel.closest || !rel.closest('.listing-hover-menu')) {
+                            p.record.classList.remove('sogo-row-hovered');
+                        }
+                    });
+                }
+                var wrap = p.menu && p.menu[0] && p.menu[0].parentElement;
+                if (wrap && !wrap.dataset.sogoHoverWrapBound) {
+                    wrap.dataset.sogoHoverWrapBound = '1';
+                    wrap.addEventListener('mouseleave', function () {
+                        var active = wrap.querySelector('tr.sogo-row-hovered');
+                        if (active) {
+                            active.classList.remove('sogo-row-hovered');
+                        }
+                    });
+                }
+            });
+        }
+    }
+    patchThreadList();
+
     function escapeHtml(str) {
         return String(str)
             .replace(/&/g, '&amp;')
@@ -332,6 +457,7 @@
     }
 
     function initSogoSkin() {
+        patchThreadList();
         var html = document.documentElement;
         var body = document.body;
 

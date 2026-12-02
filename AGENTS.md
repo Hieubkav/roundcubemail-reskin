@@ -46,13 +46,13 @@ Both `skins/sogo/styles/styles.less` and `skins/satek-dark/styles/styles.less` i
 
 ## 3. Production Environment & PHP Constraints
 
-- **URL / Server**: `https://roundcube.vitrasau.info.vn` on `host68.vietnix.vn` (`103.200.23.68`), SSH alias `vitrasau` (`phuongv2`, key `~/.ssh/id_rsa_vitrasau`), app root `/home/phuongv2/roundcube.vitrasau.info.vn`, DocumentRoot `.../public_html`.
+- **URL / Server**: `https://roundcube.vitrasau.info.vn` on `host69.vietnix.vn`, SSH alias `vietnix-roundcubemail-reskin` (user `momovitr`, port `22`, key `~/.ssh/vietnix_host69`), app root `/home/momovitr/roundcube.vitrasau.info.vn`, DocumentRoot `.../public_html`.
 - **Static assets URL**: Production serves skin files through `public_html/static.php/skins/...` (direct `/skins/...` returns 404).
 - **PHP 8.3 intl fallbacks (`930a3cb`)**: Vietnix cPanel PHP lacks full `intl` APIs (`INTL_IDNA_VARIANT_UTS46`, `collator_create`). Never revert the fallbacks in `program/lib/Roundcube/rcube_imap.php` and `program/lib/Roundcube/rcube_utils.php`.
 - **Mailcow & Reset Password (`e42dd2a`, `d10db9a`–`33484c2`)**: Prod IMAP/SMTP uses Satek Mailcow (`config/satek-mailcow.inc.php`, included by prod `config/config.inc.php`); forgot/reset password on login is handled by `plugins/satek_mailbox_reset`.
 
-## 4. Git Hygiene & CI/CD Deploy
+## 4. Git Hygiene & Auto-Deploy
 
 - **Never commit**: `config/config.inc.php`, `config-server.inc.php`, `dist-deploy/`, `vendor/`, `node_modules/`, or JS deps (`program/js/jquery.min.js`, `tinymce`, `skins/elastic/deps`).
-- **Deploy flow**: Pushing to `master` triggers `.github/workflows/deploy.yml`, which SSHes via deploy key (`PROD_SSH_KEY`) and runs `/home/phuongv2/bin/rc-deploy.sh` (`git fetch origin master` + `git reset --hard origin/master`). Untracked/gitignored files on prod (`config/config.inc.php`, `vendor/`, `logs/`, `temp/`) are preserved — never run `git clean` on prod.
-- **Post-deploy verification**: Verify `.github/workflows/deploy.yml` succeeds, confirm prod commit via `ssh vitrasau`, and check live assets via `https://roundcube.vitrasau.info.vn/static.php/skins/...`.
+- **Deploy flow**: Pushing to `master` triggers `.husky/pre-push` -> `scripts/deploy-vietnix.mjs`, which waits for `origin/master` to sync and SSHes to `vietnix-roundcubemail-reskin` (`git fetch origin master && git reset --hard origin/master`). Untracked/gitignored files on prod (`config/config.inc.php`, `config/defaults.inc.php`, `config/mimetypes.php`, `vendor/`, `logs/`, `temp/`, JS deps) are preserved — never run `git clean` on prod. Manual deploy: `npm run deploy`. Skip auto-deploy: `$env:SKIP_VIETNIX_DEPLOY='1'; git push origin master`.
+- **Post-deploy verification**: Check `logs/deploy-hook.log`, confirm prod commit via `ssh vietnix-roundcubemail-reskin`, and check live assets via `https://roundcube.vitrasau.info.vn/static.php/skins/...`.

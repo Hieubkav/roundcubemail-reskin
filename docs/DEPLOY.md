@@ -3,43 +3,36 @@
 ## SSH (local)
 
 ```
-Host vitrasau
-  HostName host68.vietnix.vn
-  User phuongv2
+Host vietnix-roundcubemail-reskin
+  HostName host69.vietnix.vn
+  User momovitr
   Port 22
-  IdentityFile ~/.ssh/id_rsa_vitrasau
+  IdentityFile ~/.ssh/vietnix_host69
   IdentitiesOnly yes
 ```
 
 ```bash
-ssh vitrasau
+ssh vietnix-roundcubemail-reskin
 # app: ~/roundcube.vitrasau.info.vn
 ```
 
-Passphrase of `id_rsa_vitrasau` is not stored in this repository.
-
 ## What is on the server vs git
 
-Git tracks application source (including `sogo` and PHP intl fallbacks).
+Git tracks application source (including `sogo`, `satek-dark`, and PHP intl fallbacks).
 
 **Not** in git (already on prod, do not `git clean`):
 
 - `config/config.inc.php`
-- `config/defaults.inc.php`, `config/mimetypes.php` (if still gitignored)
-- `vendor/`
-- `program/js/jquery.min.js`, `program/js/tinymce/`, `skins/elastic/deps/`
+- `config/defaults.inc.php`, `config/mimetypes.php`
+- `vendor/` (`composer install --no-dev --optimize-autoloader` with PHP 8.3)
+- `program/js/jquery.min.js`, `program/js/publickey.js`, `program/js/tinymce/`, `plugins/enigma/openpgp.min.js`, `plugins/managesieve/codemirror/`, `skins/elastic/deps/` (via `php bin/install-jsdeps.sh`)
 - `logs/`, `temp/`
 
-DocumentRoot is `public_html/`. PHP on the vhost is 8.3; some intl APIs are missing (do not revert the IDNA/collator fallbacks).
+DocumentRoot is `public_html/`. PHP on the vhost is 8.3 (`ea-php83`); keep the IDNA/collator fallbacks intact.
 
-## CI/CD
+## Auto-Deploy (Husky + SSH)
 
-On every push to `master`, GitHub Actions SSHes as `phuongv2` and runs `~/bin/rc-deploy.sh` (`git fetch` + `git pull --ff-only` in the app directory).
-
-Required repo secrets:
-
-- `PROD_SSH_KEY` — private key of the **deploy** key (ed25519, no passphrase)
-- `PROD_SSH_HOST` — `host68.vietnix.vn` (optional if hardcoded)
-- `PROD_SSH_USER` — `phuongv2`
-
-Public key of that deploy key must be in `~/.ssh/authorized_keys` on the server, restricted to `rc-deploy.sh`.
+- On every `git push origin master`, `.husky/pre-push` triggers `scripts/deploy-vietnix.mjs --from-pre-push`, waits for GitHub `origin/master` to update, then SSHes to `vietnix-roundcubemail-reskin` and runs `git fetch origin master && git reset --hard origin/master`.
+- Auto-deploy log: `logs/deploy-hook.log` (gitignored).
+- Manual immediate deploy: `npm run deploy`
+- Skip auto-deploy for one push: `$env:SKIP_VIETNIX_DEPLOY='1'; git push origin master`

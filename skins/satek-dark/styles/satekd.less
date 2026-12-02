@@ -618,6 +618,7 @@ a {
             font-weight: 600;
             color: @sogo-text;
             flex: 1 1 auto;
+            min-width: 0;
         }
 
         & > a.refresh {
@@ -1370,13 +1371,13 @@ a {
     border-right: 1px solid @sogo-border;
 
     .searchbar {
-        background-color: @sogo-surface;
+        background-color: #f4f6f8;
         border-bottom: 1px solid @sogo-border;
         height: 40px;
         line-height: 40px;
 
         input {
-            font-size: 0.88rem;
+            font-size: 0.86rem;
             color: @sogo-text;
             height: 39px;
         }
@@ -1426,41 +1427,67 @@ a {
     border-collapse: collapse;
 }
 
+.listing-hover-menu {
+    right: 8px !important;
+    height: 28px !important;
+    padding: 0 4px !important;
+    display: inline-flex !important;
+    align-items: center;
+    gap: 2px;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background-color: rgba(255, 255, 255, 0.96) !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+
+    span.txt {
+        display: none !important;
+    }
+
+    a.button {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 24px !important;
+        height: 24px !important;
+        margin: 0 !important;
+        border-radius: 6px !important;
+        font-size: 13px !important;
+        color: #475569 !important;
+
+        &:hover {
+            background-color: #fff3e3 !important;
+            color: #c25e00 !important;
+        }
+
+        &.delete:hover {
+            background-color: #fee2e2 !important;
+            color: #b91c1c !important;
+        }
+    }
+}
+
 #messagelist > tbody > tr {
-    border-bottom: 1px solid @sogo-border-subtle;
+    background-color: #fafbfc;
+    border-bottom: 1px solid #eef2f5;
     transition: background-color 0.12s ease;
 
     & > td {
         padding-top: 10px;
         padding-bottom: 10px;
         background-color: transparent;
-        border-bottom: 1px solid @sogo-border-subtle;
+        border-bottom: 1px solid #eef2f5;
     }
 
-    // Crisp SOGo circular user avatar on left of each message
+    // Gmail-style clean typographic list (no repetitive generic user avatars)
     & > td.subject {
         position: relative;
-        padding-left: 52px !important;
+        padding-left: 6px !important;
         padding-right: 4px !important;
+        align-items: baseline;
 
         &:before {
-            font-family: 'Icons';
-            font-weight: 900;
-            content: "\f007";
-            position: absolute;
-            left: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            background-color: @sogo-avatar-bg;
-            color: @sogo-avatar-fg;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 13px;
-            pointer-events: none;
+            content: none !important;
+            display: none !important;
         }
 
         span {
@@ -1468,17 +1495,44 @@ a {
         }
 
         span.fromto {
+            flex: 0 1 auto !important;
+            min-width: 0;
+            max-width: 100%;
             padding-left: 0 !important;
-            font-size: 0.87rem;
+            padding-right: 0 !important;
+            font-size: 0.88rem;
             font-weight: 500;
-            color: @sogo-text;
+            color: #334155;
+        }
+
+        .sogo-thread-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            align-self: center;
+            margin-left: 6px;
+            padding: 0 6px;
+            height: 18px;
+            min-width: 20px;
+            border-radius: 6px;
+            background-color: #edf0f3;
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 600;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
         }
 
         span.date {
-            font-size: 0.74rem;
-            color: @sogo-text-muted;
+            margin-left: auto;
+            padding-left: 8px;
+            flex: 0 0 auto;
+            font-size: 0.75rem;
+            color: #64748b;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
+            transition: opacity 0.08s ease;
         }
 
         span.subject {
@@ -1486,67 +1540,269 @@ a {
             font-size: 0.83rem;
 
             a {
-                color: @sogo-text-secondary;
+                color: #64748b;
+                font-weight: 400;
             }
         }
 
+        // Hide empty status dot on read messages; only show unread/replied/forwarded cues
         span.msgicon.status {
+            display: none;
+
+            &.unread,
+            &.unreadchildren,
+            &.replied,
+            &.forwarded {
+                display: inline-block;
+            }
+
             &:before {
-                height: 1.35rem;
-                line-height: 1.35rem;
+                height: 1.3rem;
+                line-height: 1.3rem;
                 width: 0.95rem;
-                color: @sogo-text-muted;
-                opacity: 0.3;
+                color: #64748b;
+                opacity: 0.85;
                 transition: opacity 0.12s ease;
             }
 
             &.unread:before {
                 color: @sogo-teal;
                 opacity: 1;
-                font-size: 0.45rem;
+                font-size: 0.44rem;
+            }
+
+            &.unreadchildren:before {
+                color: @sogo-teal;
+                opacity: 0.95;
+                font-size: 0.46rem;
             }
 
             &.replied:before,
             &.forwarded:before {
-                color: @sogo-teal;
-                opacity: 0.9;
-                font-size: 0.8rem;
+                color: #64748b;
+                opacity: 0.85;
+                font-size: 0.78rem;
             }
         }
     }
 
+    // List mode (no td.threads): add comfortable left padding and subtle unread dot
+    & > td.selection + td.subject {
+        padding-left: 18px !important;
+    }
+
+    &.unread > td.selection + td.subject:before {
+        content: "" !important;
+        display: block !important;
+        position: absolute;
+        left: 6px;
+        top: 16px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: @sogo-teal;
+        transform: none;
+    }
+
+    & > td.selection {
+        vertical-align: middle !important;
+    }
+
+    & > td.threads {
+        position: relative;
+        width: 28px !important;
+        min-width: 28px;
+        padding: 0 0 0 4px !important;
+        vertical-align: middle !important;
+        text-align: center;
+    }
+
+    &.thread > td.threads {
+        & > span.threads {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 22px;
+            height: 26px;
+            vertical-align: middle;
+
+            & > div {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 22px;
+                height: 24px;
+                border-radius: 6px;
+                cursor: pointer;
+                color: #64748b;
+                transition: background-color 0.12s ease, color 0.12s ease;
+
+                &:before {
+                    float: none !important;
+                    margin: 0 !important;
+                    width: auto !important;
+                    height: auto !important;
+                    line-height: 1 !important;
+                    font-size: 0.9rem !important;
+                }
+
+                &:hover {
+                    background-color: #fff3e3;
+                    color: #c25e00;
+                }
+            }
+        }
+    }
+
+    &.thread.expanded > td {
+        border-bottom-color: rgba(15, 23, 42, 0.05);
+    }
+
+    // Expanded thread child rows: soft recessed surface, compact spacing, crisp vertical rail in td.threads
+    &.sogo-thread-child,
+    &:has(> td.subject[style*="padding-left"]) {
+        background-color: #faf6f0;
+
+        & > td {
+            padding-top: 7px;
+            padding-bottom: 7px;
+            border-bottom-color: rgba(15, 23, 42, 0.05);
+        }
+
+        & > td.threads {
+            &:before {
+                content: "";
+                position: absolute;
+                left: 15px;
+                top: 0;
+                bottom: 0;
+                width: 2px;
+                background-color: fade(@sogo-teal, 38%);
+                pointer-events: none;
+            }
+
+            &:after {
+                content: "";
+                position: absolute;
+                left: 15px;
+                top: 50%;
+                width: 10px;
+                height: 2px;
+                margin-top: -1px;
+                border-radius: 0 2px 2px 0;
+                background-color: fade(@sogo-teal, 38%);
+                pointer-events: none;
+            }
+        }
+
+        & > td.subject span.fromto {
+            font-size: 0.84rem;
+        }
+
+        &:hover {
+            background-color: #fff3e3;
+        }
+    }
+
+    &.sogo-thread-last {
+        & > td {
+            border-bottom-color: #e6ebee;
+        }
+
+        & > td.threads:before {
+            bottom: 50%;
+        }
+    }
+
     & > td.flags {
-        padding-right: 10px;
-        width: 2.4em;
+        padding: 9px 10px 9px 2px !important;
+        width: 28px;
+        vertical-align: top;
+        text-align: center;
+        transition: opacity 0.08s ease;
+
+        span.unflagged:before {
+            opacity: 0.25;
+        }
     }
 
     html.touch & > td.subject {
         padding-right: 34px !important;
     }
 
-    &:hover {
+    &:hover,
+    &.sogo-row-hovered {
         background-color: @sogo-teal-hover;
+    }
 
-        & > td.subject span.msgicon.status:before {
-            opacity: 0.75;
+    &.sogo-row-hovered {
+        & > td.subject span.date,
+        & > td.flags {
+            opacity: 0;
         }
     }
 
-    &.unread {
+    // Collapsed thread with unread children: crisp unread emphasis without underline
+    &.unroot {
+        background-color: #ffffff;
+
+        & > td.threads > span.threads > div {
+            color: #c25e00;
+        }
+
         & > td.subject {
             span.fromto {
                 font-weight: 700;
-                color: @sogo-text;
+                color: #0f172a;
+            }
+
+            .sogo-thread-count {
+                background-color: #fff1df;
+                color: #c25e00;
             }
 
             span.subject a {
+                text-decoration: none;
                 font-weight: 600;
-                color: @sogo-text;
+                color: #1e293b;
             }
 
             span.date {
                 font-weight: 600;
-                color: @sogo-teal-dark;
+                color: #c25e00;
+            }
+        }
+    }
+
+    &.unread {
+        background-color: #ffffff;
+
+        & > td.subject {
+            span.fromto {
+                font-weight: 700;
+                color: #0f172a;
+            }
+
+            .sogo-thread-count {
+                background-color: #fff1df;
+                color: #c25e00;
+            }
+
+            span.subject a {
+                font-weight: 600;
+                color: #1e293b;
+            }
+
+            span.date {
+                font-weight: 600;
+                color: #c25e00;
+            }
+
+            span.msgicon.status {
+                &.replied:before,
+                &.forwarded:before {
+                    color: #c25e00;
+                }
             }
         }
     }
@@ -1557,50 +1813,105 @@ a {
         & > td.subject span.date {
             color: @sogo-flagged;
         }
+
+        & > td.flags span.flagged:before {
+            color: @sogo-flagged;
+        }
     }
 
-    // Selected row: crisp SOGo green with high-contrast pure white content
+    // Selected row: calm warm amber tint + orange left rail (preserves typography hierarchy)
     &.selected,
     &.selected > td {
-        background-color: @sogo-green !important;
+        background-color: #fff1df !important;
         background-image: none !important;
-        border-bottom-color: rgba(255, 255, 255, 0.14) !important;
+        border-bottom-color: #f5dbb8 !important;
         box-shadow: none !important;
-        color: #ffffff !important;
+        color: #2d1904 !important;
     }
 
     &.selected {
+        & > td.threads > span.threads > div {
+            color: #b45309 !important;
+
+            &:hover {
+                background-color: rgba(217, 119, 0, 0.14) !important;
+            }
+        }
+
+        &.sogo-thread-child > td.threads {
+            &:before,
+            &:after {
+                background-color: rgba(217, 119, 0, 0.55) !important;
+            }
+        }
+
         & > td.subject {
-            &:before {
-                background-color: rgba(255, 255, 255, 0.24) !important;
-                color: #ffffff !important;
+            span.fromto {
+                color: #2d1904 !important;
             }
 
-            span.fromto,
+            .sogo-thread-count {
+                background-color: #ffe2bd !important;
+                color: #9a4a00 !important;
+            }
+
             span.subject a {
-                color: #ffffff !important;
+                color: #5c3712 !important;
             }
 
             span.date,
             span.size {
-                color: rgba(255, 255, 255, 0.88) !important;
+                color: #b45309 !important;
             }
 
             span.msgicon.status:before {
-                color: #ffffff !important;
-                opacity: 0.92;
+                color: #b45309 !important;
             }
         }
 
         & > td.flags,
         & > td.flags span,
         & > td.flags span:before {
-            color: #ffffff !important;
+            color: #b45309 !important;
         }
 
         &:hover,
-        &:hover > td {
-            background-color: @sogo-green-hover !important;
+        &:hover > td,
+        &.sogo-row-hovered,
+        &.sogo-row-hovered > td {
+            background-color: #ffe7c7 !important;
+        }
+    }
+}
+
+#messagelist:not(.withselection) > tbody > tr.selected > td.selection + td,
+#messagelist.withselection > tbody > tr.selected > td.selection {
+    box-shadow: inset 3px 0 0 #ff8c00 !important;
+}
+
+html.layout-phone,
+html.touch {
+    #messagelist.withselection > tbody > tr > td.selection {
+        flex: 0 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 1 !important;
+    }
+
+    #messagelist > tbody > tr {
+        & > td.threads {
+            flex: 0 0 26px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1 !important;
+        }
+
+        & > td.subject {
+            flex: 1 1 auto;
+            min-width: 0;
+            width: auto !important;
         }
     }
 }
@@ -2311,7 +2622,7 @@ html.dark-mode {
         border-right-color: @sogo-dm-border;
 
         .searchbar {
-            background-color: @sogo-dm-surface;
+            background-color: @sogo-dm-surface-alt;
             border-bottom-color: @sogo-dm-border;
 
             input {
@@ -2330,6 +2641,25 @@ html.dark-mode {
         }
     }
 
+    .listing-hover-menu {
+        background-color: @sogo-dm-surface-alt !important;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+
+        a.button {
+            color: @sogo-dm-text-secondary !important;
+
+            &:hover {
+                background-color: rgba(255, 140, 0, 0.16) !important;
+                color: #ffa733 !important;
+            }
+
+            &.delete:hover {
+                background-color: rgba(239, 68, 68, 0.18) !important;
+                color: #fca5a5 !important;
+            }
+        }
+    }
+
     #messagelist > tbody > tr {
         border-bottom-color: @sogo-dm-border-subtle;
         background-color: @sogo-dm-surface;
@@ -2339,13 +2669,13 @@ html.dark-mode {
         }
 
         & > td.subject {
-            &:before {
-                background-color: @sogo-dm-avatar-bg;
-                color: @sogo-dm-avatar-fg;
+            span.fromto {
+                color: #cbd5e1;
             }
 
-            span.fromto {
-                color: @sogo-dm-text;
+            .sogo-thread-count {
+                background-color: #25201b;
+                color: #a8998a;
             }
 
             span.date {
@@ -2357,26 +2687,112 @@ html.dark-mode {
             }
 
             span.msgicon.status {
+                &:before {
+                    color: @sogo-dm-text-muted;
+                }
+
                 &.unread:before,
-                &.replied:before,
-                &.forwarded:before {
+                &.unreadchildren:before {
+                    color: @sogo-dm-teal-accent;
+                }
+
+                &.unreadchildren:before {
+                    opacity: 0.95;
+                }
+            }
+        }
+
+        &.thread > td.threads > span.threads > div {
+            color: @sogo-dm-text-muted;
+
+            &:hover {
+                background-color: rgba(255, 255, 255, 0.1);
+                color: #ffffff;
+            }
+        }
+
+        &.thread.expanded > td {
+            border-bottom-color: rgba(255, 255, 255, 0.04);
+        }
+
+        &.sogo-thread-child,
+        &:has(> td.subject[style*="padding-left"]) {
+            background-color: @sogo-dm-sidebar-bg;
+
+            & > td {
+                border-bottom-color: rgba(255, 255, 255, 0.04);
+            }
+
+            & > td.threads {
+                &:before,
+                &:after {
+                    background-color: fade(@sogo-dm-teal-accent, 40%);
+                }
+            }
+
+            &:hover,
+            &.sogo-row-hovered {
+                background-color: @sogo-dm-hover;
+            }
+        }
+
+        &.sogo-thread-last > td {
+            border-bottom-color: @sogo-dm-border;
+        }
+
+        &:hover,
+        &.sogo-row-hovered {
+            background-color: @sogo-dm-hover;
+        }
+
+        &.unroot {
+            background-color: #1f1a15;
+
+            & > td.threads > span.threads > div {
+                color: @sogo-dm-teal-accent;
+            }
+
+            & > td.subject {
+                span.fromto,
+                span.subject a {
+                    color: #ffffff;
+                }
+
+                .sogo-thread-count {
+                    background-color: @sogo-dm-teal-soft;
+                    color: @sogo-dm-teal-accent;
+                }
+
+                span.date {
                     color: @sogo-dm-teal-accent;
                 }
             }
         }
 
-        &:hover {
-            background-color: @sogo-dm-hover;
-        }
+        &.unread {
+            background-color: #1f1a15;
 
-        &.unread > td.subject {
-            span.fromto,
-            span.subject a {
-                color: #ffffff;
-            }
+            & > td.subject {
+                span.fromto,
+                span.subject a {
+                    color: #ffffff;
+                }
 
-            span.date {
-                color: @sogo-dm-teal-accent;
+                .sogo-thread-count {
+                    background-color: @sogo-dm-teal-soft;
+                    color: @sogo-dm-teal-accent;
+                }
+
+                span.date {
+                    color: @sogo-dm-teal-accent;
+                }
+
+                span.msgicon.status {
+                    &.replied:before,
+                    &.forwarded:before {
+                        color: @sogo-dm-teal-accent;
+                    }
+                }
             }
         }
 
@@ -2390,43 +2806,66 @@ html.dark-mode {
 
         &.selected,
         &.selected > td {
-            background-color: @sogo-dm-green !important;
+            background-color: rgba(255, 140, 0, 0.16) !important;
+            border-bottom-color: rgba(255, 140, 0, 0.25) !important;
             color: #ffffff !important;
         }
 
         &.selected {
-            & > td.subject {
-                &:before {
-                    background-color: rgba(255, 255, 255, 0.2) !important;
-                    color: #ffffff !important;
-                }
+            & > td.threads > span.threads > div {
+                color: @sogo-dm-teal-accent !important;
 
+                &:hover {
+                    background-color: rgba(255, 140, 0, 0.18) !important;
+                }
+            }
+
+            &.sogo-thread-child > td.threads {
+                &:before,
+                &:after {
+                    background-color: rgba(255, 167, 51, 0.55) !important;
+                }
+            }
+
+            & > td.subject {
                 span.fromto,
                 span.subject a {
-                    color: #ffffff !important;
+                    color: #fff7ed !important;
+                }
+
+                .sogo-thread-count {
+                    background-color: rgba(255, 140, 0, 0.24) !important;
+                    color: #ffd699 !important;
                 }
 
                 span.date,
                 span.size {
-                    color: rgba(255, 255, 255, 0.85) !important;
+                    color: #ffb85c !important;
                 }
 
                 span.msgicon.status:before {
-                    color: #ffffff !important;
+                    color: #ffb85c !important;
                 }
             }
 
             & > td.flags,
             & > td.flags span,
             & > td.flags span:before {
-                color: #ffffff !important;
+                color: #ffb85c !important;
             }
 
             &:hover,
-            &:hover > td {
-                background-color: @sogo-dm-green-hover !important;
+            &:hover > td,
+            &.sogo-row-hovered,
+            &.sogo-row-hovered > td {
+                background-color: rgba(255, 140, 0, 0.22) !important;
             }
         }
+    }
+
+    #messagelist:not(.withselection) > tbody > tr.selected > td.selection + td,
+    #messagelist.withselection > tbody > tr.selected > td.selection {
+        box-shadow: inset 3px 0 0 #ff8c00 !important;
     }
 
     #layout-content {
@@ -2804,8 +3243,7 @@ html.dark-mode #layout-sidebar {
 }
 
 // Unread badges: orange.
-#layout-sidebar .unreadcount,
-.messagelist .unread .subject {
+#layout-sidebar .unreadcount {
     background-color: #ff8c00 !important;
     color: #141414 !important;
 }

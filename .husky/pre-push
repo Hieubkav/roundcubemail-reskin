@@ -1,0 +1,1 @@
+node scripts/deploy-vietnix.mjs --from-pre-push "$1"
