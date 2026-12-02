@@ -7525,6 +7525,14 @@ a:hover {
     display: none !important;
   }
 }
+body .ui-widget-overlay,
+body .ui-widget-overlay.ui-front {
+  z-index: 1045 !important;
+}
+body .ui-dialog,
+body .ui-dialog.ui-front {
+  z-index: 1060 !important;
+}
 @media screen and (min-width: 1201px) {
   #layout > div > .header > a.back-sidebar-button,
   #layout > div > .header > a.back-list-button,
@@ -7537,14 +7545,6 @@ a:hover {
   body.sogo-docked-sidebar #layout-menu .sogo-topbar-date {
     padding-left: 0;
     border-left: 0;
-  }
-  body.sogo-docked-sidebar .ui-widget-overlay,
-  body.sogo-docked-sidebar .ui-widget-overlay.ui-front {
-    z-index: 1045 !important;
-  }
-  body.sogo-docked-sidebar .ui-dialog,
-  body.sogo-docked-sidebar .ui-dialog.ui-front {
-    z-index: 1060 !important;
   }
   body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
     margin-top: -60px;

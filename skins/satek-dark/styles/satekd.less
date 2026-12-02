@@ -924,6 +924,17 @@ a {
     }
 }
 
+// Keep jQuery UI modal dialogs and backdrop above fixed #layout-menu (1030) and docked #layout-sidebar (1031) across all viewports
+body .ui-widget-overlay,
+body .ui-widget-overlay.ui-front {
+    z-index: 1045 !important;
+}
+
+body .ui-dialog,
+body .ui-dialog.ui-front {
+    z-index: 1060 !important;
+}
+
 @media screen and (min-width: 1201px) {
     #layout > div > .header > a.back-sidebar-button,
     #layout > div > .header > a.back-list-button,
@@ -942,17 +953,7 @@ a {
         }
     }
 
-    // SOGo-style docked teal user card at top-left (spans topbar 52px + subheader 44px = 96px)
-    body.sogo-docked-sidebar .ui-widget-overlay,
-    body.sogo-docked-sidebar .ui-widget-overlay.ui-front {
-        z-index: 1045 !important;
-    }
-
-    body.sogo-docked-sidebar .ui-dialog,
-    body.sogo-docked-sidebar .ui-dialog.ui-front {
-        z-index: 1060 !important;
-    }
-
+    // SOGo-style docked user card at top-left (spans topbar + subheader)
     body.sogo-docked-sidebar #layout-sidebar:not(.sidebar-right) {
         margin-top: -@sogo-topbar-h;
         height: calc(~"100% + @{sogo-topbar-h}");
