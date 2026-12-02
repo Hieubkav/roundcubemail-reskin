@@ -3886,6 +3886,10 @@ body.satek-conv-active {
         &.is-collapsed {
             background-color: transparent;
 
+            &.is-self {
+                background-color: rgba(255, 243, 227, 0.26);
+            }
+
             &:hover {
                 background-color: @sogo-teal-hover;
                 box-shadow: none;
@@ -3924,9 +3928,82 @@ body.satek-conv-active {
         font-weight: 700;
         letter-spacing: 0.02em;
         user-select: none;
-        background-color: hsl(var(--satek-av-hue, 32), 62%, 90%);
-        color: hsl(var(--satek-av-hue, 32), 62%, 25%);
-        border: 1px solid hsl(var(--satek-av-hue, 32), 48%, 81%);
+        background-color: #dbeafe;
+        color: #1e3a8a;
+        border: 1px solid #93c5fd;
+
+        &.is-self {
+            background-color: #b04900;
+            color: #ffffff;
+            border-color: #8f3b00;
+            box-shadow: 0 0 0 1.5px @sogo-surface, 0 0 0 3px rgba(255, 140, 0, 0.42);
+        }
+
+        &.is-other {
+            &.av-cobalt {
+                background-color: #dbeafe;
+                color: #1e3a8a;
+                border-color: #93c5fd;
+            }
+
+            &.av-violet {
+                background-color: #ede9fe;
+                color: #4c1d95;
+                border-color: #c4b5fd;
+            }
+
+            &.av-crimson {
+                background-color: #ffe4e6;
+                color: #9f1239;
+                border-color: #fda4af;
+            }
+
+            &.av-slate {
+                background-color: #e2e8f0;
+                color: #1e293b;
+                border-color: #cbd5e1;
+            }
+
+            &.av-plum {
+                background-color: #fae8ff;
+                color: #86198f;
+                border-color: #f0abfc;
+            }
+
+            &.av-accent {
+                background-color: #dcfce7;
+                color: #166534;
+                border-color: #86efac;
+            }
+        }
+    }
+
+    @media (forced-colors: active) {
+        .satek-cv-avatar {
+            border: 2px solid ButtonText;
+            forced-color-adjust: auto;
+
+            &.is-self {
+                border-color: Highlight;
+                box-shadow: none;
+            }
+        }
+    }
+
+    .satek-cv-self-tag {
+        display: inline-flex;
+        align-items: center;
+        height: 18px;
+        padding: 0 6px;
+        border-radius: 999px;
+        border: 1px solid rgba(217, 119, 0, 0.32);
+        background-color: @sogo-teal-soft;
+        color: #a34300;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 1;
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
     .satek-cv-collapsed-row {
@@ -5043,15 +5120,70 @@ html.dark-mode body.satek-conv-active {
             }
         }
 
+        &.is-collapsed.is-self {
+            background-color: rgba(255, 167, 51, 0.05);
+        }
+
         &.is-draft {
             background-color: rgba(255, 140, 0, 0.08);
         }
     }
 
     .satek-cv-avatar {
-        background-color: hsla(var(--satek-av-hue, 32), 52%, 42%, 0.28);
-        color: hsl(var(--satek-av-hue, 32), 75%, 78%);
-        border-color: hsla(var(--satek-av-hue, 32), 52%, 52%, 0.36);
+        background-color: #1e3250;
+        color: #93c5fd;
+        border-color: rgba(147, 197, 253, 0.34);
+
+        &.is-self {
+            background-color: #ff9824;
+            color: #1f1000;
+            border-color: #ffb35c;
+            box-shadow: 0 0 0 1.5px @sogo-dm-surface, 0 0 0 3px rgba(255, 152, 36, 0.45);
+        }
+
+        &.is-other {
+            &.av-cobalt {
+                background-color: #1e3250;
+                color: #93c5fd;
+                border-color: rgba(147, 197, 253, 0.34);
+            }
+
+            &.av-violet {
+                background-color: #2e214d;
+                color: #c4b5fd;
+                border-color: rgba(196, 181, 253, 0.34);
+            }
+
+            &.av-crimson {
+                background-color: #4c1d2e;
+                color: #fda4af;
+                border-color: rgba(253, 164, 175, 0.34);
+            }
+
+            &.av-slate {
+                background-color: #25303d;
+                color: #cbd5e1;
+                border-color: rgba(203, 213, 225, 0.30);
+            }
+
+            &.av-plum {
+                background-color: #421d48;
+                color: #f0abfc;
+                border-color: rgba(240, 171, 252, 0.34);
+            }
+
+            &.av-accent {
+                background-color: #143d2b;
+                color: #6ee7b7;
+                border-color: rgba(110, 231, 183, 0.34);
+            }
+        }
+    }
+
+    .satek-cv-self-tag {
+        color: #ffb35c;
+        background-color: rgba(255, 152, 36, 0.16);
+        border-color: rgba(255, 179, 92, 0.38);
     }
 
     .satek-cv-sender {
@@ -5379,12 +5511,12 @@ html.dark-mode body.satek-conv-active {
         }
 
         .satek-cv-collapsed-row {
-            padding: 10px 4px;
+            padding: 10px 6px;
             gap: 10px;
         }
 
         .satek-cv-expanded-head {
-            padding: 12px 4px 8px;
+            padding: 12px 6px 8px;
             gap: 10px;
             flex-wrap: wrap;
         }

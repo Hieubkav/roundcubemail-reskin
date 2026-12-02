@@ -23,6 +23,9 @@ class SatekConversationResolver
     /** @var callable */
     private $labelFn;
 
+    /** @var array<string, bool>|null */
+    private $selfEmailSet = null;
+
     public function __construct(rcmail $rc, callable $labelFn)
     {
         $this->rc = $rc;
@@ -529,6 +532,55 @@ class SatekConversationResolver
     }
 
     /**
+     * Compute role-aware avatar metadata separating "self" (my identities) from external peers.
+     */
+    public function publicAvatarProfile(string $email, string $name, string $mbox = '', ?array $special = null): array
+    {
+        $spec = $special ?? $this->detectSpecialFolders();
+        $isSelf = $this->isSelfSender($email, $mbox, $spec);
+        if ($isSelf) {
+            return [
+                'is_self' => true,
+                'palette' => 'self',
+                'hue' => 168,
+            ];
+        }
+
+        $seed = $email !== '' ? $email : $name;
+        [$palette, $hue] = $this->computePeerPalette($seed);
+        return [
+            'is_self' => false,
+            'palette' => $palette,
+            'hue' => $hue,
+        ];
+    }
+
+    public function isSelfSender(string $fromEmail, string $mbox = '', array $special = []): bool
+    {
+        $selfSet = $this->getSelfEmailSet();
+        $clean = strtolower(trim($fromEmail));
+        if ($clean !== '') {
+            if (isset($selfSet[$clean])) {
+                return true;
+            }
+            $utf8 = strtolower(trim((string) rcube_utils::idn_to_utf8($clean)));
+            $ascii = strtolower(trim((string) rcube_utils::idn_to_ascii($clean)));
+            if (($utf8 !== '' && isset($selfSet[$utf8])) || ($ascii !== '' && isset($selfSet[$ascii]))) {
+                return true;
+            }
+            return false;
+        }
+
+        if ($mbox !== '') {
+            if ($mbox === ($special['sent'] ?? '') || $mbox === ($special['drafts'] ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Deduplicate messages sharing the same Message-ID and sort chronologically ASC.
      */
     private function dedupAndSort(
@@ -624,6 +676,7 @@ class SatekConversationResolver
 
             $flags = is_array($h->flags) ? array_change_key_case($h->flags, CASE_UPPER) : [];
             $isDraft = ($mbox === $special['drafts']) || !empty($flags['DRAFT']);
+            $avProfile = $this->publicAvatarProfile($fromEmail, $fromName, $mbox, $special);
 
             $records[] = [
                 'id' => $mbox . ':' . $uid,
@@ -637,7 +690,9 @@ class SatekConversationResolver
                     'name' => $fromName,
                     'email' => rcube_utils::idn_to_utf8($fromEmail),
                     'initials' => $this->computeInitials($fromName, $fromEmail),
-                    'hue' => $this->computeAvatarHue($fromEmail !== '' ? $fromEmail : $fromName),
+                    'hue' => $avProfile['hue'],
+                    'is_self' => $avProfile['is_self'],
+                    'palette' => $avProfile['palette'],
                 ],
                 'to' => $toList,
                 'cc' => $ccList,
@@ -955,9 +1010,76 @@ class SatekConversationResolver
 
     private function computeAvatarHue(string $seed): int
     {
-        $hues = [168, 28, 210, 145, 265, 340, 192, 18];
+        [, $hue] = $this->computePeerPalette($seed);
+        return $hue;
+    }
+
+    /**
+     * Map external senders to 6 maximally-separated RUI tokens (never colliding with Brand or each other).
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function computePeerPalette(string $seed): array
+    {
+        $slots = [
+            ['cobalt', 220],
+            ['violet', 262],
+            ['crimson', 346],
+            ['slate', 212],
+            ['plum', 295],
+            ['accent', 42],
+        ];
         $hash = crc32(strtolower(trim($seed)));
-        return $hues[abs($hash) % count($hues)];
+        return $slots[abs($hash) % count($slots)];
+    }
+
+    /**
+     * Collect normalized lowercase addresses belonging to the current Roundcube user.
+     *
+     * @return array<string, bool>
+     */
+    private function getSelfEmailSet(): array
+    {
+        if (is_array($this->selfEmailSet)) {
+            return $this->selfEmailSet;
+        }
+
+        $set = [];
+        $candidates = [];
+        $primaryEmail = (string) $this->rc->get_user_email();
+        if ($primaryEmail !== '') {
+            $candidates[] = $primaryEmail;
+        }
+        $userName = method_exists($this->rc, 'get_user_name') ? (string) $this->rc->get_user_name() : '';
+        if ($userName !== '' && str_contains($userName, '@')) {
+            $candidates[] = $userName;
+        }
+        if ($this->rc->user && method_exists($this->rc->user, 'list_identities')) {
+            foreach ((array) $this->rc->user->list_identities() as $ident) {
+                if (!empty($ident['email'])) {
+                    $candidates[] = (string) $ident['email'];
+                }
+            }
+        }
+
+        foreach ($candidates as $addr) {
+            $raw = strtolower(trim($addr));
+            if ($raw === '') {
+                continue;
+            }
+            $set[$raw] = true;
+            $utf8 = strtolower(trim((string) rcube_utils::idn_to_utf8($raw)));
+            $ascii = strtolower(trim((string) rcube_utils::idn_to_ascii($raw)));
+            if ($utf8 !== '') {
+                $set[$utf8] = true;
+            }
+            if ($ascii !== '') {
+                $set[$ascii] = true;
+            }
+        }
+
+        $this->selfEmailSet = $set;
+        return $this->selfEmailSet;
     }
 
     private function label(string $key): string

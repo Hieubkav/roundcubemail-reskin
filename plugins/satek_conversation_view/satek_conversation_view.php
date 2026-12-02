@@ -151,6 +151,7 @@ class satek_conversation_view extends rcube_plugin
                     'load_error' => $this->gettext('load_error'),
                     'retry' => $this->gettext('retry'),
                     'to_me' => $this->gettext('to_me'),
+                    'self_badge' => $this->gettext('self_badge'),
                     'to_prefix' => $this->gettext('to_prefix'),
                     'from_label' => $this->gettext('from_label'),
                     'to_label' => $this->gettext('to_label'),

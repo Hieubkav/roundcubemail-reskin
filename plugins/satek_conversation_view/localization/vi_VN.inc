@@ -14,6 +14,7 @@ $labels['loading_message'] = 'Đang tải nội dung thư...';
 $labels['load_error'] = 'Không tải được nội dung thư.';
 $labels['retry'] = 'Thử lại';
 $labels['to_me'] = 'tới tôi';
+$labels['self_badge'] = 'Tôi';
 $labels['to_prefix'] = 'tới';
 $labels['from_label'] = 'Từ';
 $labels['to_label'] = 'Tới';

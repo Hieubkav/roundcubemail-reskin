@@ -14,6 +14,7 @@ $labels['loading_message'] = 'Loading message...';
 $labels['load_error'] = 'Could not load this message.';
 $labels['retry'] = 'Retry';
 $labels['to_me'] = 'to me';
+$labels['self_badge'] = 'You';
 $labels['to_prefix'] = 'to';
 $labels['from_label'] = 'From';
 $labels['to_label'] = 'To';
