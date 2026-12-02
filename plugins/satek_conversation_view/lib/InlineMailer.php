@@ -728,9 +728,11 @@ class SatekConversationInlineMailer
                 'allow_remote' => true,
                 'show_washed' => false,
                 'charset' => RCUBE_CHARSET,
-                'html_elements' => ['html', 'head', 'title', 'body', 'link'],
             ]);
             $washed = trim((string) $washer->wash($trimmed));
+            $washed = preg_replace('/<!--\s*(?:html|head|body|script|style|iframe|object|embed)\b[^>]*-->/i', '', $washed) ?? $washed;
+            $washed = preg_replace('/<\/?(?:html|head|body)\b[^>]*>/i', '', $washed) ?? $washed;
+            $washed = trim($washed);
             if ($washed !== '') {
                 return '<div dir="ltr">' . $washed . '</div>';
             }
