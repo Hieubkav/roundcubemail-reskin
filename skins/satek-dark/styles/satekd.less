@@ -195,8 +195,12 @@ a {
 
     #layout > div > .header {
 
-        a.button,
-        a.button.icon {
+        a.toolbar-list-button {
+            display: none !important;
+        }
+
+        a.button:not(.toolbar-list-button),
+        a.button.icon:not(.toolbar-list-button) {
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -672,6 +676,12 @@ a {
 }
 
 // Inline content toolbar on Desktop (>= 769px; on <= 768px it stays a dropdown menu triggered by 3-dot icon)
+@media screen and (max-width: 768px) {
+    #layout > div > .header > a.toolbar-list-button {
+        display: none !important;
+    }
+}
+
 @media screen and (min-width: 769px) {
     #layout-sidebar.sidebar-right > .scroller {
         padding-bottom: 72px;
@@ -1398,25 +1408,28 @@ a {
             padding: 0 4px !important;
 
             a {
-                flex: 0 0 24px !important;
-                min-width: 24px !important;
-                width: 24px !important;
+                flex: 0 0 20px !important;
+                min-width: 20px !important;
+                width: 20px !important;
                 padding: 0 !important;
+                font-size: 0.78rem;
             }
 
             .pagenav-text {
                 flex: 1 1 auto !important;
-                font-size: 0.73rem !important;
-                padding: 0 4px;
+                font-size: 0.71rem !important;
+                padding: 0 3px;
+                letter-spacing: -0.015em;
                 text-align: center;
             }
 
             input {
-                width: 2.1rem !important;
-                min-width: 2.1rem !important;
+                width: 1.85rem !important;
+                min-width: 1.85rem !important;
                 height: 22px !important;
-                font-size: 0.76rem !important;
+                font-size: 0.75rem !important;
                 padding: 0 2px !important;
+                margin: 0 2px !important;
             }
         }
     }
@@ -1429,6 +1442,7 @@ a {
 
 .listing-hover-menu {
     right: 8px !important;
+    z-index: 20 !important;
     height: 28px !important;
     padding: 0 4px !important;
     display: inline-flex !important;
@@ -1494,12 +1508,30 @@ a {
             line-height: 1.45;
         }
 
+        .sogo-sender-wrap {
+            display: inline-flex;
+            align-items: center;
+            flex: 1 1 0%;
+            min-width: 0;
+            max-width: 100%;
+            gap: 6px;
+            padding-right: 4px;
+
+            & > span.fromto {
+                flex: 0 1 auto !important;
+                padding-right: 0 !important;
+            }
+        }
+
         span.fromto {
-            flex: 0 1 auto !important;
+            flex: 1 1 0% !important;
             min-width: 0;
             max-width: 100%;
             padding-left: 0 !important;
             padding-right: 0 !important;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
             font-size: 0.88rem;
             font-weight: 500;
             color: #334155;
@@ -1511,7 +1543,7 @@ a {
             justify-content: center;
             flex: 0 0 auto;
             align-self: center;
-            margin-left: 6px;
+            margin-left: 0;
             padding: 0 6px;
             height: 18px;
             min-width: 20px;
@@ -1979,15 +2011,53 @@ html.touch {
     }
 }
 
-// ---------------- Settings / Contacts Lists ----------------
+// ---------------- Settings / Forms / Notices & Scrollbars ----------------
+
+.ui.alert.boxinformation {
+    background-color: #fff6eb !important;
+    border-color: #f6d8b0 !important;
+    border-radius: 8px;
+    color: #4a2906 !important;
+
+    & > i.icon:before {
+        color: #c25e00 !important;
+    }
+
+    .btn,
+    a.btn {
+        background-color: #c25e00 !important;
+        border-color: #c25e00 !important;
+        color: #ffffff !important;
+        font-weight: 600;
+        border-radius: 6px;
+
+        &:hover,
+        &:focus {
+            background-color: #9e4b00 !important;
+            border-color: #9e4b00 !important;
+        }
+    }
+}
+
+.formcontainer > .formbuttons {
+    border-top: 1px solid @sogo-border;
+    background-color: @sogo-surface;
+}
 
 .listing.iconized li.selected > a,
-.listing tbody tr.selected td {
+.listing:not(#messagelist) tbody tr.selected td {
     background-color: @sogo-teal-soft;
     color: @sogo-teal-dark;
 }
 
 // ---------------- Refined Toast Notification (#messagestack) ----------------
+
+@media screen and (min-width: 769px) {
+    #messagestack {
+        bottom: 82px !important;
+        right: 20px !important;
+    }
+}
 
 #messagestack {
     & > div {
@@ -2431,6 +2501,21 @@ body.task-login {
 // =========================================================================
 
 html.dark-mode {
+    scrollbar-color: #3f362c #181410;
+
+    &:not(.touch) ::-webkit-scrollbar-track {
+        background-color: #181410;
+    }
+
+    &:not(.touch) ::-webkit-scrollbar-thumb {
+        background-color: #3f362c;
+        border-radius: 999px;
+
+        &:hover {
+            background-color: #54473a;
+        }
+    }
+
     body {
         color: @sogo-dm-text;
         background-color: @sogo-dm-bg;
@@ -2806,12 +2891,19 @@ html.dark-mode {
 
         &.selected,
         &.selected > td {
-            background-color: rgba(255, 140, 0, 0.16) !important;
-            border-bottom-color: rgba(255, 140, 0, 0.25) !important;
+            border-bottom-color: #4f3618 !important;
             color: #ffffff !important;
         }
 
         &.selected {
+            background-color: #332312 !important;
+            background-image: none !important;
+            box-shadow: none !important;
+
+            & > td {
+                background-color: transparent !important;
+                background-image: none !important;
+            }
             & > td.threads > span.threads > div {
                 color: @sogo-dm-teal-accent !important;
 
@@ -2858,7 +2950,7 @@ html.dark-mode {
             &:hover > td,
             &.sogo-row-hovered,
             &.sogo-row-hovered > td {
-                background-color: rgba(255, 140, 0, 0.22) !important;
+                background-color: #3e2b16 !important;
             }
         }
     }
@@ -2869,6 +2961,35 @@ html.dark-mode {
     }
 
     #layout-content {
+        background-color: @sogo-dm-surface;
+    }
+
+    .ui.alert.boxinformation {
+        background-color: #281e13 !important;
+        border-color: #47331d !important;
+        color: #f7ead9 !important;
+
+        & > i.icon:before {
+            color: @sogo-dm-teal-accent !important;
+        }
+
+        .btn,
+        a.btn {
+            background-color: #ffa028 !important;
+            border-color: #ffa028 !important;
+            color: #141414 !important;
+            font-weight: 600;
+
+            &:hover,
+            &:focus {
+                background-color: #ffb24d !important;
+                border-color: #ffb24d !important;
+            }
+        }
+    }
+
+    .formcontainer > .formbuttons {
+        border-top-color: @sogo-dm-border;
         background-color: @sogo-dm-surface;
     }
 
@@ -2900,17 +3021,33 @@ html.dark-mode {
             border-radius: 8px;
             padding: 16px;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+            blockquote {
+                background: #fff5e6 !important;
+                border-left: 3px solid #d97700 !important;
+                color: #261d14 !important;
+
+                blockquote {
+                    background: #ffebd1 !important;
+                    border-left-color: #b45309 !important;
+                    color: #2d2013 !important;
+                }
+
+                span.blockquote-link {
+                    color: #9a4a00 !important;
+                }
+            }
         }
 
-        blockquote {
+        .message-part blockquote {
             background: @sogo-dm-teal-soft;
             border-left-color: @sogo-dm-teal-accent;
-            color: @sogo-dm-text-secondary;
+            color: #ede0d0;
         }
     }
 
     .listing.iconized li.selected > a,
-    .listing tbody tr.selected td {
+    .listing:not(#messagelist) tbody tr.selected td {
         background-color: @sogo-dm-teal-soft;
         color: @sogo-dm-teal-accent;
     }

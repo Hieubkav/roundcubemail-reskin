@@ -37,6 +37,21 @@
             var curCount = 0;
             var lastChild = null;
 
+            function ensureSenderWrap(subjCell, fromto) {
+                if (!subjCell || !fromto) {
+                    return null;
+                }
+                var wrap = fromto.parentElement;
+                if (wrap && wrap.classList && wrap.classList.contains('sogo-sender-wrap')) {
+                    return wrap;
+                }
+                wrap = document.createElement('span');
+                wrap.className = 'sogo-sender-wrap skip-on-drag';
+                subjCell.insertBefore(wrap, fromto);
+                wrap.appendChild(fromto);
+                return wrap;
+            }
+
             function finalizeGroup() {
                 if (lastChild) {
                     lastChild.classList.add('sogo-thread-last');
@@ -44,12 +59,15 @@
                 if (curRoot) {
                     var subjCell = curRoot.querySelector('td.subject');
                     var fromto = subjCell && subjCell.querySelector('span.fromto');
+                    var wrap = ensureSenderWrap(subjCell, fromto);
                     var existing = subjCell && subjCell.querySelector('.sogo-thread-count');
-                    if (curCount > 1 && subjCell && fromto) {
+                    if (curCount > 1 && wrap) {
                         if (!existing) {
                             existing = document.createElement('span');
                             existing.className = 'sogo-thread-count';
-                            fromto.insertAdjacentElement('afterend', existing);
+                        }
+                        if (existing.parentNode !== wrap || existing.previousElementSibling !== fromto) {
+                            wrap.appendChild(existing);
                         }
                         existing.textContent = String(curCount);
                     } else if (existing && existing.parentNode) {
@@ -64,6 +82,11 @@
                     continue;
                 }
                 tr.classList.remove('sogo-thread-child', 'sogo-thread-last');
+                var rowSubj = tr.querySelector('td.subject');
+                var rowFromto = rowSubj && rowSubj.querySelector('span.fromto');
+                if (rowSubj && rowFromto) {
+                    ensureSenderWrap(rowSubj, rowFromto);
+                }
                 var uid = tr.uid;
                 var rowObj = (uid !== undefined && rcRows[uid]) ? rcRows[uid] : null;
                 var depth = rowObj ? (rowObj.depth || 0) : (tr.querySelector('td.subject[style*="padding-left"]') ? 1 : 0);
