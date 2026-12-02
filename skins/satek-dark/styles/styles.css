@@ -8003,6 +8003,9 @@ a:hover {
   font-size: 13px !important;
   color: #475569 !important;
 }
+.listing-hover-menu a.button.d-none {
+  display: none !important;
+}
 .listing-hover-menu a.button:hover {
   background-color: #fff3e3 !important;
   color: #c25e00 !important;
