@@ -1224,6 +1224,10 @@
                 userBadge.setAttribute('title', backInboxLabel);
                 userBadge.setAttribute('aria-label', backInboxLabel);
                 userBadge.setAttribute('role', 'button');
+                var backLabelSpan = document.createElement('span');
+                backLabelSpan.className = 'sogo-mail-btn-label';
+                backLabelSpan.textContent = backInboxLabel;
+                userBadge.appendChild(backLabelSpan);
             } else {
                 userBadge.className = 'sogo-topbar-user';
                 userBadge.href = '?_task=settings';

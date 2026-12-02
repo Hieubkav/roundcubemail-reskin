@@ -7010,9 +7010,25 @@ a:hover {
   #layout-menu .sogo-topbar-user:hover {
     background-color: rgba(255, 255, 255, 0.26);
   }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox {
+    width: auto;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    gap: 7px;
+    border-radius: 8px;
+  }
   #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox:before {
-    content: "\f01c";
-    font-size: 16px;
+    content: "\f0e0";
+    font-size: 20px;
+    flex: 0 0 auto;
+  }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox .sogo-mail-btn-label {
+    font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
   }
   #layout-menu .sogo-topbar-date {
     display: flex !important;
@@ -9461,7 +9477,21 @@ html.dark-mode body.task-login #login-footer .satek-mailbox-reset-link a {
     background-color: #ff8c00 !important;
   }
   #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox {
-    color: #141414 !important;
+    background-color: rgba(255, 255, 255, 0.14) !important;
+    color: #f5ede2 !important;
+  }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox:before {
+    color: #ffa733 !important;
+  }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox .sogo-mail-btn-label {
+    color: #f5ede2 !important;
+  }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox:hover {
+    background-color: rgba(255, 140, 0, 0.22) !important;
+    color: #ffb85c !important;
+  }
+  #layout-menu .sogo-topbar-user.sogo-topbar-back-inbox:hover:before {
+    color: #ffb85c !important;
   }
   #layout-menu .sogo-topbar-user:hover {
     background-color: #ffa733 !important;
