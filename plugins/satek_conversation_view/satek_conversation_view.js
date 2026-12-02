@@ -22,7 +22,7 @@
         }
         try {
             var data = JSON.parse(el.textContent);
-            if (data && data.enabled && Array.isArray(data.messages) && data.messages.length >= 2) {
+            if (data && data.enabled && Array.isArray(data.messages) && data.messages.length >= 1) {
                 return data;
             }
         } catch (e) {
@@ -533,17 +533,22 @@
         function render() {
             openIframes = [];
             var total = state.messages.length;
+            var totalBadgeCount = data.total_count || total;
             var anyCollapsed = state.messages.some(function (m) { return !m.is_expanded; });
 
             var headerHtml = '<div class="satek-cv-header">'
                 + '<div class="satek-cv-title-row">'
                 + '<h2 class="satek-cv-subject">' + escapeHtml(data.subject || '') + '</h2>'
-                + '<span class="satek-cv-total-pill">' + escapeHtml(getLabel('messages_count', { nr: data.total_count || total })) + '</span>'
+                + (totalBadgeCount > 1
+                    ? '<span class="satek-cv-total-pill">' + escapeHtml(getLabel('messages_count', { nr: totalBadgeCount })) + '</span>'
+                    : '')
                 + '</div>'
                 + '<div class="satek-cv-header-tools">'
-                + '<button type="button" class="satek-cv-tool-btn" data-action="toggle-all">'
-                + escapeHtml(anyCollapsed ? getLabel('expand_all') : getLabel('collapse_all'))
-                + '</button>'
+                + (total > 1
+                    ? '<button type="button" class="satek-cv-tool-btn" data-action="toggle-all">'
+                        + escapeHtml(anyCollapsed ? getLabel('expand_all') : getLabel('collapse_all'))
+                        + '</button>'
+                    : '')
                 + '</div></div>';
 
             // Compute Gmail-style super-collapse for consecutive middle collapsed messages
@@ -1746,6 +1751,9 @@
             }
 
             if (act === 'toggle-card') {
+                if (state.messages.length <= 1 && msg.is_expanded) {
+                    return;
+                }
                 state.activeMenuId = null;
                 msg.is_expanded = !msg.is_expanded;
                 if (msg.is_expanded && !msg.flags.seen) {

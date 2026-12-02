@@ -130,11 +130,6 @@ class SatekConversationResolver
                 return null;
             }
 
-            // Only switch into conversation UI when >= 2 messages exist OR user explicitly opened a threaded item
-            if (count($records) < 2) {
-                return null;
-            }
-
             $truncatedOlder = 0;
             if (count($records) > self::MAX_THREAD_MESSAGES) {
                 $truncatedOlder = count($records) - self::MAX_THREAD_MESSAGES;
