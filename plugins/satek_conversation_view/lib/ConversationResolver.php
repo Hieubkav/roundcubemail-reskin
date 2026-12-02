@@ -159,7 +159,8 @@ class SatekConversationResolver
                     $hasUnread = true;
                 }
                 $rec['is_current'] = $isCurrent;
-                $rec['is_expanded'] = ($isCurrent || $isLast || $isUnread);
+                // Expand only the latest message, unread messages, or a directly selected non-root message
+                $rec['is_expanded'] = ($isLast || $isUnread || ($isCurrent && $idx > 0));
                 $rec['body_loaded'] = false;
                 unset($rec['norm_message_id'], $rec['timestamp']);
             }
@@ -470,6 +471,61 @@ class SatekConversationResolver
         }
 
         return $out;
+    }
+
+    public function resolveSingleRecord(string $mbox, int $uid, ?string $previewFallback = null): ?array
+    {
+        if ($mbox === '' || $uid <= 0 || !$this->storage->check_connection()) {
+            return null;
+        }
+        $origFolder = $this->storage->get_folder();
+        try {
+            $special = $this->detectSpecialFolders();
+            $fetchedHeaders = [];
+            $previewsByFolder = [];
+            $conn = $this->storage->conn;
+            $hdrs = $conn->fetchHeaders($mbox, [$uid], true, true, ['MESSAGE-ID', 'IN-REPLY-TO', 'REFERENCES']);
+            if (!is_array($hdrs) || empty($hdrs)) {
+                return null;
+            }
+            foreach ($hdrs as $h) {
+                if (!empty($h->uid)) {
+                    $h->folder = $mbox;
+                    $fetchedHeaders[$mbox . ':' . (int) $h->uid] = $h;
+                }
+            }
+            $previews = $this->fetchPreviews($mbox, [$uid]);
+            if (!empty($previews[$uid])) {
+                $previewsByFolder[$mbox][$uid] = $previews[$uid];
+            } elseif ($previewFallback !== null && $previewFallback !== '') {
+                $previewsByFolder[$mbox][$uid] = $previewFallback;
+            }
+
+            $records = $this->dedupAndSort($fetchedHeaders, $previewsByFolder, $special, $mbox, $uid);
+            if (empty($records)) {
+                return null;
+            }
+            $rec = $records[0];
+            $rec['is_current'] = false;
+            $rec['is_expanded'] = true;
+            $rec['body_loaded'] = true;
+            unset($rec['norm_message_id'], $rec['timestamp']);
+            return $rec;
+        } finally {
+            if ($origFolder !== null && $origFolder !== '') {
+                $this->storage->set_folder($origFolder);
+            }
+        }
+    }
+
+    public function publicInitials(string $name, string $email): string
+    {
+        return $this->computeInitials($name, $email);
+    }
+
+    public function publicAvatarHue(string $seed): int
+    {
+        return $this->computeAvatarHue($seed);
     }
 
     /**

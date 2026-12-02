@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/lib/ConversationResolver.php';
 require_once __DIR__ . '/lib/MessageRenderer.php';
+require_once __DIR__ . '/lib/InlineMailer.php';
 
 /**
  * Gmail-Grade Cross-Folder Conversation View for Satek Webmail.
@@ -35,6 +36,12 @@ class satek_conversation_view extends rcube_plugin
                 $this->add_hook('render_page', [$this, 'on_render_page']);
             }
             $this->register_action('plugin.satek_conv_msg', [$this, 'action_load_message']);
+            $this->register_action('plugin.satek_conv_reply_init', [$this, 'action_reply_init']);
+            $this->register_action('plugin.satek_conv_send', [$this, 'action_send_reply']);
+            $this->register_action('plugin.satek_conv_popout', [$this, 'action_prepare_popout']);
+            $this->register_action('plugin.satek_conv_upload', [$this, 'action_upload_attachment']);
+            $this->register_action('plugin.satek_conv_attach_del', [$this, 'action_delete_attachment']);
+            $this->register_action('plugin.satek_conv_discard', [$this, 'action_discard_reply']);
         } elseif ($this->rc->task === 'settings') {
             $dontOverride = (array) $this->rc->config->get('dont_override', []);
             if (!in_array(self::PREF_KEY, $dontOverride, true)) {
@@ -124,6 +131,12 @@ class satek_conversation_view extends rcube_plugin
                 'token' => $this->rc->get_request_token(),
                 'endpoints' => [
                     'load_message' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_msg']),
+                    'reply_init' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_reply_init']),
+                    'send_reply' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_send']),
+                    'popout_compose' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_popout']),
+                    'upload_attach' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_upload']),
+                    'delete_attach' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_attach_del']),
+                    'discard_reply' => $this->rc->url(['_task' => 'mail', '_action' => 'plugin.satek_conv_discard']),
                     'mark' => $this->rc->url(['_task' => 'mail', '_action' => 'mark']),
                     'move' => $this->rc->url(['_task' => 'mail', '_action' => 'move']),
                     'delete' => $this->rc->url(['_task' => 'mail', '_action' => 'delete']),
@@ -165,6 +178,28 @@ class satek_conversation_view extends rcube_plugin
                     'attachment_open' => $this->gettext('attachment_open'),
                     'attachment_download' => $this->gettext('attachment_download'),
                     'messages_count' => $this->gettext('messages_count'),
+                    'inline_reply_placeholder' => $this->gettext('inline_reply_placeholder'),
+                    'inline_loading_reply' => $this->gettext('inline_loading_reply'),
+                    'inline_mode_reply' => $this->gettext('inline_mode_reply'),
+                    'inline_mode_reply_all' => $this->gettext('inline_mode_reply_all'),
+                    'inline_mode_forward' => $this->gettext('inline_mode_forward'),
+                    'from_label_short' => $this->gettext('from_label_short'),
+                    'to_label_short' => $this->gettext('to_label_short'),
+                    'cc_label_short' => $this->gettext('cc_label_short'),
+                    'bcc_label_short' => $this->gettext('bcc_label_short'),
+                    'subject_label' => $this->gettext('subject_label'),
+                    'show_cc_bcc' => $this->gettext('show_cc_bcc'),
+                    'popout_compose' => $this->gettext('popout_compose'),
+                    'send_btn' => $this->gettext('send_btn'),
+                    'sending_btn' => $this->gettext('sending_btn'),
+                    'attach_btn' => $this->gettext('attach_btn'),
+                    'discard_btn' => $this->gettext('discard_btn'),
+                    'remove_attachment' => $this->gettext('remove_attachment'),
+                    'include_quote_label' => $this->gettext('include_quote_label'),
+                    'sent_success' => $this->gettext('sent_success'),
+                    'send_failed' => $this->gettext('send_failed'),
+                    'discard_confirm' => $this->gettext('discard_confirm'),
+                    'switch_composer_confirm' => $this->gettext('switch_composer_confirm'),
                 ],
             ];
 
@@ -223,6 +258,128 @@ class satek_conversation_view extends rcube_plugin
         }
 
         $this->send_json($result, 200);
+    }
+
+    /**
+     * Initialize an inline Reply / Reply-All / Forward compose session in $_SESSION.
+     */
+    public function action_reply_init(): void
+    {
+        $this->require_active_plugin();
+
+        $mbox = rcube_utils::get_input_string('_mbox', rcube_utils::INPUT_POST)
+            ?: rcube_utils::get_input_string('_mbox', rcube_utils::INPUT_GET);
+        $uid = rcube_utils::get_input_string('_uid', rcube_utils::INPUT_POST)
+            ?: rcube_utils::get_input_string('_uid', rcube_utils::INPUT_GET);
+        $mode = rcube_utils::get_input_string('_mode', rcube_utils::INPUT_POST)
+            ?: rcube_utils::get_input_string('_mode', rcube_utils::INPUT_GET)
+            ?: 'reply';
+
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $res = $mailer->initSession($mbox, $uid, $mode);
+        $this->send_json($res, !empty($res['ok']) ? 200 : 400);
+    }
+
+    /**
+     * Send the inline Reply / Reply-All / Forward email via rcmail_sendmail and return the rendered card.
+     */
+    public function action_send_reply(): void
+    {
+        $this->require_active_plugin();
+
+        $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $res = $mailer->sendMessage($composeId, [
+            'mode' => rcube_utils::get_input_string('_mode', rcube_utils::INPUT_POST),
+            'from' => rcube_utils::get_input_string('_from', rcube_utils::INPUT_POST, true),
+            'to' => rcube_utils::get_input_string('_to', rcube_utils::INPUT_POST, true),
+            'cc' => rcube_utils::get_input_string('_cc', rcube_utils::INPUT_POST, true),
+            'bcc' => rcube_utils::get_input_string('_bcc', rcube_utils::INPUT_POST, true),
+            'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
+            'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
+            'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
+        ]);
+
+        $status = !empty($res['ok']) ? 200 : (int) ($res['status'] ?? 422);
+        $this->send_json($res, $status);
+    }
+
+    /**
+     * Save typed inline composer fields into $_SESSION['compose_data_*'] before popping out to full Compose.
+     */
+    public function action_prepare_popout(): void
+    {
+        $this->require_active_plugin();
+
+        $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $res = $mailer->preparePopout($composeId, [
+            'mode' => rcube_utils::get_input_string('_mode', rcube_utils::INPUT_POST),
+            'from' => rcube_utils::get_input_string('_from', rcube_utils::INPUT_POST, true),
+            'to' => rcube_utils::get_input_string('_to', rcube_utils::INPUT_POST, true),
+            'cc' => rcube_utils::get_input_string('_cc', rcube_utils::INPUT_POST, true),
+            'bcc' => rcube_utils::get_input_string('_bcc', rcube_utils::INPUT_POST, true),
+            'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
+            'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
+            'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
+        ]);
+
+        $this->send_json($res, !empty($res['ok']) ? 200 : 410);
+    }
+
+    /**
+     * Upload a single attachment into Roundcube's native compose upload store.
+     */
+    public function action_upload_attachment(): void
+    {
+        $this->require_active_plugin();
+
+        $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
+        $file = $_FILES['_file'] ?? [];
+        if (empty($file) || !is_array($file)) {
+            $this->send_json(['ok' => false, 'error' => $this->rc->gettext('fileuploaderror') ?: 'No file uploaded'], 400);
+        }
+
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $res = $mailer->uploadAttachment($composeId, $file);
+        $this->send_json($res, !empty($res['ok']) ? 200 : 422);
+    }
+
+    /**
+     * Delete a pending attachment from the inline compose session.
+     */
+    public function action_delete_attachment(): void
+    {
+        $this->require_active_plugin();
+
+        $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
+        $fileId = rcube_utils::get_input_string('_file_id', rcube_utils::INPUT_POST);
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $res = $mailer->deleteAttachment($composeId, $fileId);
+        $this->send_json($res, !empty($res['ok']) ? 200 : 400);
+    }
+
+    /**
+     * Discard unsent inline compose session and clean uploaded temp files.
+     */
+    public function action_discard_reply(): void
+    {
+        $this->require_active_plugin();
+
+        $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
+        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+        $mailer->discardSession($composeId);
+        $this->send_json(['ok' => true], 200);
+    }
+
+    private function require_active_plugin(): void
+    {
+        if (!$this->rc->user || empty($this->rc->user->ID)) {
+            $this->send_json(['ok' => false, 'error' => 'unauthorized'], 401);
+        }
+        if (!$this->is_enabled()) {
+            $this->send_json(['ok' => false, 'error' => 'disabled'], 403);
+        }
     }
 
     public function on_preferences_list($args)

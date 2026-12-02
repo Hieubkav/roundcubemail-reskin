@@ -177,8 +177,12 @@
             detailsOpen: {},
             showAllOlder: false,
             activeMenuId: null,
-            extwinBtn: document.querySelector('#message-header > .subject a.extwin')
+            extwinBtn: document.querySelector('#message-header > .subject a.extwin'),
+            inlineComposer: null,
+            toast: null
         };
+
+        var toastTimer = null;
 
         // Preserve initial DOM-rendered body for current message if server skipped duplicating it
         var curId = data.current ? data.current.id : '';
@@ -209,9 +213,15 @@
         var root = document.createElement('div');
         root.id = 'satek-conv-root';
         root.className = 'satek-conv-root';
+        root.innerHTML = '<div class="satek-cv-messages-wrap"></div><div class="satek-cv-composer-slot"></div><div class="satek-cv-toast-slot" role="status" aria-live="polite"></div>';
         frameContent.appendChild(root);
 
+        var messagesWrap = root.querySelector('.satek-cv-messages-wrap');
+        var composerSlot = root.querySelector('.satek-cv-composer-slot');
+        var toastSlot = root.querySelector('.satek-cv-toast-slot');
+
         var openIframes = [];
+        var composerPreviewIframe = null;
 
         function getLabel(key, vars) {
             var txt = (data.labels && data.labels[key]) ? data.labels[key] : key;
@@ -542,7 +552,7 @@
 
             var lastMsg = state.messages[total - 1];
             var bottomHtml = '';
-            if (lastMsg) {
+            if (lastMsg && !state.inlineComposer) {
                 if (lastMsg.flags && lastMsg.flags.draft) {
                     bottomHtml = '<div class="satek-cv-bottom-actions">'
                         + '<button type="button" class="satek-cv-action-pill is-primary" data-action="edit-draft" data-id="' + escapeHtml(lastMsg.id) + '">' + escapeHtml(getLabel('edit_draft')) + '</button>'
@@ -556,10 +566,10 @@
                 }
             }
 
-            root.innerHTML = headerHtml + '<div class="satek-cv-list">' + cardsHtml + '</div>' + bottomHtml;
+            messagesWrap.innerHTML = '<div class="satek-cv-sheet">' + headerHtml + '<div class="satek-cv-list">' + cardsHtml + '</div>' + bottomHtml + '</div>';
 
             if (state.extwinBtn) {
-                var tools = root.querySelector('.satek-cv-header-tools');
+                var tools = messagesWrap.querySelector('.satek-cv-header-tools');
                 if (tools && !tools.querySelector('a.extwin')) {
                     tools.appendChild(state.extwinBtn);
                 }
@@ -572,7 +582,7 @@
                 }
                 var bodyData = state.bodies[m.id];
                 if (bodyData) {
-                    var slot = root.querySelector('.satek-cv-card[data-id="' + cssEsc(m.id) + '"] .satek-cv-body-slot');
+                    var slot = messagesWrap.querySelector('.satek-cv-card[data-id="' + cssEsc(m.id) + '"] .satek-cv-body-slot');
                     if (slot) {
                         mountBodyIframe(slot, m, bodyData);
                     }
@@ -580,6 +590,21 @@
                     fetchMessageBody(m.id, false);
                 }
             });
+        }
+
+        function showToast(text, isError) {
+            if (toastTimer) {
+                clearTimeout(toastTimer);
+                toastTimer = null;
+            }
+            if (!text) {
+                toastSlot.innerHTML = '';
+                return;
+            }
+            toastSlot.innerHTML = '<div class="satek-cv-toast' + (isError ? ' is-error' : '') + '">' + escapeHtml(text) + '</div>';
+            toastTimer = setTimeout(function () {
+                toastSlot.innerHTML = '';
+            }, 3400);
         }
 
         function cssEsc(v) {
@@ -901,6 +926,710 @@
             });
         }
 
+        function updateComposerDirty(c) {
+            if (!c) {
+                return;
+            }
+            c.dirty = Boolean(
+                (c.body && c.body.trim() !== '')
+                || (c.attachments && c.attachments.length > 0 && c.hasUserUploadedFiles)
+                || (c.mode === 'forward' && c.to && c.to.trim() !== '')
+            );
+        }
+
+        function autoSizeTextarea(el) {
+            if (!el) {
+                return;
+            }
+            if (window.CSS && typeof window.CSS.supports === 'function' && window.CSS.supports('field-sizing', 'content')) {
+                return;
+            }
+            el.style.height = 'auto';
+            el.style.height = Math.max(96, Math.min(el.scrollHeight, 320)) + 'px';
+        }
+
+        function openInlineComposer(msg, mode) {
+            if (!data.endpoints.reply_init) {
+                openComposeForMsg(msg, mode);
+                return;
+            }
+            var cur = state.inlineComposer;
+            if (cur && cur.dirty && cur.refMsgId !== msg.id) {
+                if (!window.confirm(getLabel('switch_composer_confirm'))) {
+                    return;
+                }
+            }
+            if (cur && cur.composeId && cur.refMsgId !== msg.id) {
+                postRoundcubeAction(data.endpoints.discard_reply, { _compose_id: cur.composeId }).catch(function () {});
+            }
+
+            // Reuse initialized session instantly if switching mode on same referenced message (unless forward attachments needed)
+            if (cur && !cur.initializing && cur.refMsgId === msg.id && cur.composeId && mode !== 'forward') {
+                switchComposerMode(mode);
+                focusComposerBody();
+                return;
+            }
+
+            state.inlineComposer = {
+                initializing: true,
+                composeId: '',
+                mode: mode,
+                refMsgId: msg.id,
+                refMbox: msg.mbox,
+                refUid: msg.uid,
+                refSender: (msg.from && msg.from.name) ? msg.from.name : '',
+                identities: [],
+                from: '',
+                presets: {},
+                to: '',
+                cc: '',
+                bcc: '',
+                showCcBcc: (mode === 'reply-all'),
+                showSubject: (mode === 'forward'),
+                subject: '',
+                body: '',
+                quoteHtml: '',
+                hasQuote: false,
+                includeQuote: true,
+                quotePreviewOpen: (mode === 'forward'),
+                attachments: [],
+                hasUserUploadedFiles: false,
+                uploading: false,
+                sending: false,
+                error: null,
+                errorField: null,
+                dirty: false
+            };
+
+            // Hide bottom quick-reply pills smoothly & show composer loading box
+            renderThreadOnly();
+            renderComposer(true);
+
+            postRoundcubeAction(data.endpoints.reply_init, {
+                _mbox: msg.mbox,
+                _uid: msg.uid,
+                _mode: mode
+            }).then(function (resp) {
+                return resp.json().catch(function () { return null; }).then(function (json) {
+                    return { ok: resp.ok, json: json };
+                });
+            }).then(function (result) {
+                var c = state.inlineComposer;
+                if (!c || c.refMsgId !== msg.id) {
+                    return;
+                }
+                if (!result.ok || !result.json || !result.json.ok) {
+                    c.initializing = false;
+                    c.error = (result.json && result.json.error) || getLabel('send_failed');
+                    renderComposer(false);
+                    return;
+                }
+                var res = result.json;
+                c.initializing = false;
+                c.composeId = res.compose_id || '';
+                c.mode = res.mode || mode;
+                c.refSender = res.ref_sender || c.refSender;
+                c.identities = Array.isArray(res.identities) ? res.identities : [];
+                c.from = res.selected_identity_id || (c.identities[0] ? c.identities[0].id : '');
+                c.presets = res.presets || {};
+                c.to = res.to || '';
+                c.cc = res.cc || '';
+                c.bcc = '';
+                c.showCcBcc = Boolean(c.cc);
+                c.showSubject = (c.mode === 'forward');
+                c.subject = res.subject || '';
+                c.quoteHtml = res.quote_html || '';
+                c.hasQuote = Boolean(res.has_quote);
+                c.includeQuote = true;
+                c.quotePreviewOpen = (c.mode === 'forward');
+                c.attachments = Array.isArray(res.attachments) ? res.attachments : [];
+                c.error = null;
+                renderComposer(true);
+                focusComposerTarget(c.mode === 'forward' ? 'to' : 'body');
+            }).catch(function () {
+                var c = state.inlineComposer;
+                if (c) {
+                    c.initializing = false;
+                    c.error = getLabel('send_failed');
+                    renderComposer(false);
+                }
+            });
+        }
+
+        function renderThreadOnly() {
+            render();
+        }
+
+        function focusComposerTarget(target) {
+            setTimeout(function () {
+                var sel = target === 'to' ? '.satek-cv-comp-to' : '.satek-cv-comp-textarea';
+                var el = composerSlot.querySelector(sel);
+                if (el) {
+                    el.focus();
+                }
+            }, 30);
+        }
+
+        function focusComposerBody() {
+            focusComposerTarget('body');
+        }
+
+        function switchComposerMode(newMode) {
+            var c = state.inlineComposer;
+            if (!c || c.mode === newMode) {
+                return;
+            }
+            if (newMode === 'forward' && !c.attachments.length) {
+                var preservedBody = c.body;
+                var msgObj = findMsg(c.refMsgId);
+                if (msgObj && msgObj.has_attachments) {
+                    openInlineComposer(msgObj, 'forward');
+                    setTimeout(function () {
+                        if (state.inlineComposer && preservedBody) {
+                            state.inlineComposer.body = preservedBody;
+                            updateComposerDirty(state.inlineComposer);
+                            var ta = composerSlot.querySelector('.satek-cv-comp-textarea');
+                            if (ta) {
+                                ta.value = preservedBody;
+                                autoSizeTextarea(ta);
+                            }
+                        }
+                    }, 300);
+                    return;
+                }
+            }
+            c.mode = newMode;
+            var preset = (c.presets && c.presets[newMode]) ? c.presets[newMode] : null;
+            if (preset) {
+                c.to = preset.to || '';
+                c.cc = preset.cc || '';
+                c.subject = preset.subject || c.subject;
+            }
+            c.showCcBcc = Boolean(c.cc);
+            c.showSubject = (newMode === 'forward');
+            c.quotePreviewOpen = (newMode === 'forward');
+            c.error = null;
+            c.errorField = null;
+            updateComposerDirty(c);
+            renderComposer(false);
+            focusComposerTarget(newMode === 'forward' ? 'to' : 'body');
+        }
+
+        function getSelectedIdentity(c) {
+            if (!c || !c.identities || !c.identities.length) {
+                return null;
+            }
+            for (var i = 0; i < c.identities.length; i++) {
+                if (String(c.identities[i].id) === String(c.from)) {
+                    return c.identities[i];
+                }
+            }
+            return c.identities[0];
+        }
+
+        function renderComposer(scrollIntoView) {
+            composerPreviewIframe = null;
+            var c = state.inlineComposer;
+            if (!c) {
+                composerSlot.innerHTML = '';
+                return;
+            }
+
+            if (c.initializing) {
+                composerSlot.innerHTML = '<div class="satek-cv-composer is-loading">'
+                    + '<div class="satek-cv-loading"><span class="satek-cv-spinner"></span><span>' + escapeHtml(getLabel('inline_loading_reply')) + '</span></div>'
+                    + '</div>';
+                if (scrollIntoView && composerSlot.firstElementChild) {
+                    composerSlot.firstElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                return;
+            }
+
+            var ident = getSelectedIdentity(c);
+            var modeLabelKey = c.mode === 'reply-all'
+                ? 'inline_mode_reply_all'
+                : (c.mode === 'forward' ? 'inline_mode_forward' : 'inline_mode_reply');
+
+            var fromHtml = '';
+            if (c.identities.length > 1) {
+                fromHtml = '<label class="satek-cv-comp-label" for="satek-comp-from">' + escapeHtml(getLabel('from_label_short')) + '</label>'
+                    + '<select id="satek-comp-from" class="satek-cv-comp-select" name="_from">'
+                    + c.identities.map(function (it) {
+                        var sel = String(it.id) === String(c.from) ? ' selected' : '';
+                        return '<option value="' + escapeHtml(it.id) + '"' + sel + '>' + escapeHtml(it.label) + '</option>';
+                    }).join('')
+                    + '</select>';
+            } else if (ident) {
+                fromHtml = '<span class="satek-cv-comp-from-static">' + escapeHtml(ident.label) + '</span>';
+            }
+
+            var ccBccRows = '';
+            if (c.showCcBcc) {
+                ccBccRows = '<div class="satek-cv-comp-field">'
+                    + '<label class="satek-cv-comp-label" for="satek-comp-cc">' + escapeHtml(getLabel('cc_label_short')) + '</label>'
+                    + '<input id="satek-comp-cc" name="_cc" type="text" class="satek-cv-comp-input satek-cv-comp-cc" value="' + escapeHtml(c.cc) + '" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">'
+                    + '</div>'
+                    + '<div class="satek-cv-comp-field">'
+                    + '<label class="satek-cv-comp-label" for="satek-comp-bcc">' + escapeHtml(getLabel('bcc_label_short')) + '</label>'
+                    + '<input id="satek-comp-bcc" name="_bcc" type="text" class="satek-cv-comp-input satek-cv-comp-bcc" value="' + escapeHtml(c.bcc) + '" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false">'
+                    + '</div>';
+            }
+
+            var subjectRow = '';
+            if (c.showSubject) {
+                subjectRow = '<div class="satek-cv-comp-field">'
+                    + '<label class="satek-cv-comp-label" for="satek-comp-subject">' + escapeHtml(getLabel('subject_label')) + '</label>'
+                    + '<input id="satek-comp-subject" name="_subject" type="text" class="satek-cv-comp-input satek-cv-comp-subject" value="' + escapeHtml(c.subject) + '">'
+                    + '</div>';
+            }
+
+            var attChipsHtml = '';
+            if (c.attachments && c.attachments.length) {
+                attChipsHtml = '<div class="satek-cv-comp-att-list">'
+                    + c.attachments.map(function (att) {
+                        return '<span class="satek-cv-comp-att-chip">'
+                            + '<span class="satek-cv-comp-att-name">' + escapeHtml(att.name) + '</span>'
+                            + '<span class="satek-cv-comp-att-size">(' + escapeHtml(att.size) + ')</span>'
+                            + '<button type="button" class="satek-cv-comp-att-rm" data-comp-action="remove-att" data-file-id="' + escapeHtml(att.id) + '" title="' + escapeHtml(getLabel('remove_attachment')) + '" aria-label="' + escapeHtml(getLabel('remove_attachment')) + '">&times;</button>'
+                            + '</span>';
+                    }).join('')
+                    + '</div>';
+            }
+
+            var sigPreview = '';
+            if (ident && ident.signature_html) {
+                sigPreview = '<div class="satek-cv-comp-sig">' + ident.signature_html + '</div>';
+            }
+
+            var quoteCtrlHtml = '';
+            if (c.hasQuote) {
+                quoteCtrlHtml = '<div class="satek-cv-comp-quote-ctrl">'
+                    + '<button type="button" class="satek-cv-quote-btn" data-comp-action="toggle-quote-preview" aria-expanded="' + (c.quotePreviewOpen ? 'true' : 'false') + '" title="' + escapeHtml(getLabel(c.quotePreviewOpen ? 'hide_quotes' : 'toggle_quotes')) + '">•••</button>'
+                    + '<label class="satek-cv-comp-quote-check"><input type="checkbox" name="_include_quote" class="satek-cv-comp-inc-quote"' + (c.includeQuote ? ' checked' : '') + '><span>' + escapeHtml(getLabel('include_quote_label')) + '</span></label>'
+                    + '</div>'
+                    + (c.quotePreviewOpen ? '<div class="satek-cv-comp-quote-slot"></div>' : '');
+            }
+
+            var errHtml = c.error
+                ? '<div class="satek-cv-comp-error" role="alert" id="satek-comp-err">' + escapeHtml(c.error) + '</div>'
+                : '';
+
+            composerSlot.innerHTML = '<section class="satek-cv-composer" aria-label="' + escapeHtml(getLabel(modeLabelKey)) + '">'
+                + '<form class="satek-cv-comp-form" novalidate>'
+                + '<div class="satek-cv-comp-topbar">'
+                + '<div class="satek-cv-comp-modes">'
+                + '<select class="satek-cv-comp-mode-sel" aria-label="' + escapeHtml(getLabel(modeLabelKey)) + '">'
+                + '<option value="reply"' + (c.mode === 'reply' ? ' selected' : '') + '>' + escapeHtml(getLabel('inline_mode_reply')) + '</option>'
+                + '<option value="reply-all"' + (c.mode === 'reply-all' ? ' selected' : '') + '>' + escapeHtml(getLabel('inline_mode_reply_all')) + '</option>'
+                + '<option value="forward"' + (c.mode === 'forward' ? ' selected' : '') + '>' + escapeHtml(getLabel('inline_mode_forward')) + '</option>'
+                + '</select>'
+                + (c.refSender && c.mode !== 'forward' ? '<span class="satek-cv-comp-ref">' + escapeHtml(c.refSender) + '</span>' : '')
+                + '</div>'
+                + '<div class="satek-cv-comp-toptools">'
+                + (!c.showCcBcc ? '<button type="button" class="satek-cv-comp-ghost-btn" data-comp-action="show-cc-bcc">' + escapeHtml(getLabel('show_cc_bcc')) + '</button>' : '')
+                + (!c.showSubject ? '<button type="button" class="satek-cv-comp-ghost-btn" data-comp-action="show-subject">' + escapeHtml(getLabel('subject_label')) + '</button>' : '')
+                + '<button type="button" class="satek-cv-comp-popout" data-comp-action="popout" title="' + escapeHtml(getLabel('popout_compose')) + '" aria-label="' + escapeHtml(getLabel('popout_compose')) + '"></button>'
+                + '</div>'
+                + '</div>'
+                + '<div class="satek-cv-comp-fields">'
+                + (fromHtml ? '<div class="satek-cv-comp-field is-from">' + fromHtml + '</div>' : '')
+                + '<div class="satek-cv-comp-field">'
+                + '<label class="satek-cv-comp-label" for="satek-comp-to">' + escapeHtml(getLabel('to_label_short')) + '</label>'
+                + '<input id="satek-comp-to" name="_to" type="text" class="satek-cv-comp-input satek-cv-comp-to" value="' + escapeHtml(c.to) + '" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false"' + (c.errorField === 'to' ? ' aria-invalid="true"' : '') + (c.error ? ' aria-describedby="satek-comp-err"' : '') + '>'
+                + '</div>'
+                + ccBccRows
+                + subjectRow
+                + '</div>'
+                + '<div class="satek-cv-comp-editor">'
+                + '<label class="satek-cv-comp-sr-only" for="satek-comp-body">' + escapeHtml(getLabel(modeLabelKey)) + '</label>'
+                + '<textarea id="satek-comp-body" name="_body" class="satek-cv-comp-textarea" placeholder="' + escapeHtml(getLabel('inline_reply_placeholder')) + '" rows="4"></textarea>'
+                + sigPreview
+                + quoteCtrlHtml
+                + '</div>'
+                + attChipsHtml
+                + errHtml
+                + '<div class="satek-cv-comp-footer">'
+                + '<div class="satek-cv-comp-footer-left">'
+                + '<button type="submit" class="satek-cv-comp-send"' + (c.sending || c.uploading ? ' disabled' : '') + '>'
+                + escapeHtml(c.sending ? getLabel('sending_btn') : getLabel('send_btn'))
+                + '</button>'
+                + '<input type="file" class="satek-cv-comp-file-input" multiple hidden>'
+                + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-attach" data-comp-action="pick-file"' + (c.sending ? ' disabled' : '') + ' title="' + escapeHtml(getLabel('attach_btn')) + '" aria-label="' + escapeHtml(getLabel('attach_btn')) + '"></button>'
+                + (c.uploading ? '<span class="satek-cv-comp-uploading"><span class="satek-cv-spinner"></span></span>' : '')
+                + '</div>'
+                + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-discard" data-comp-action="discard"' + (c.sending ? ' disabled' : '') + ' title="' + escapeHtml(getLabel('discard_btn')) + '" aria-label="' + escapeHtml(getLabel('discard_btn')) + '"></button>'
+                + '</div>'
+                + '</form></section>';
+
+            var formEl = composerSlot.querySelector('.satek-cv-comp-form');
+            var taEl = composerSlot.querySelector('.satek-cv-comp-textarea');
+            var toEl = composerSlot.querySelector('.satek-cv-comp-to');
+            var ccEl = composerSlot.querySelector('.satek-cv-comp-cc');
+            var bccEl = composerSlot.querySelector('.satek-cv-comp-bcc');
+            var subjEl = composerSlot.querySelector('.satek-cv-comp-subject');
+            var fromEl = composerSlot.querySelector('#satek-comp-from');
+            var modeSel = composerSlot.querySelector('.satek-cv-comp-mode-sel');
+            var fileInput = composerSlot.querySelector('.satek-cv-comp-file-input');
+            var incQuoteEl = composerSlot.querySelector('.satek-cv-comp-inc-quote');
+
+            if (taEl) {
+                taEl.value = c.body || '';
+                autoSizeTextarea(taEl);
+                taEl.addEventListener('input', function () {
+                    c.body = taEl.value;
+                    c.error = null;
+                    updateComposerDirty(c);
+                    autoSizeTextarea(taEl);
+                });
+                taEl.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+                        ev.preventDefault();
+                        if (ev.isComposing || ev.keyCode === 229 || c.sending || c.uploading) {
+                            return;
+                        }
+                        if (formEl && typeof formEl.requestSubmit === 'function') {
+                            formEl.requestSubmit();
+                        } else {
+                            submitInlineComposer();
+                        }
+                    }
+                });
+            }
+
+            [
+                { el: toEl, key: 'to' },
+                { el: ccEl, key: 'cc' },
+                { el: bccEl, key: 'bcc' },
+                { el: subjEl, key: 'subject' }
+            ].forEach(function (pair) {
+                if (!pair.el) {
+                    return;
+                }
+                pair.el.addEventListener('input', function () {
+                    c[pair.key] = pair.el.value;
+                    if (pair.key === 'to' && c.errorField === 'to') {
+                        c.errorField = null;
+                        pair.el.removeAttribute('aria-invalid');
+                    }
+                    c.error = null;
+                    updateComposerDirty(c);
+                });
+                // Prevent accidental IME confirmation Enter inside single-line recipient inputs from submitting the form
+                pair.el.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                    }
+                });
+            });
+
+            if (fromEl) {
+                fromEl.addEventListener('change', function () {
+                    c.from = fromEl.value;
+                    renderComposer(false);
+                });
+            }
+
+            if (modeSel) {
+                modeSel.addEventListener('change', function () {
+                    switchComposerMode(modeSel.value);
+                });
+            }
+
+            if (incQuoteEl) {
+                incQuoteEl.addEventListener('change', function () {
+                    c.includeQuote = incQuoteEl.checked;
+                });
+            }
+
+            if (fileInput) {
+                fileInput.addEventListener('change', function () {
+                    if (fileInput.files && fileInput.files.length) {
+                        uploadInlineFiles(fileInput.files);
+                        fileInput.value = '';
+                    }
+                });
+            }
+
+            if (formEl) {
+                formEl.addEventListener('submit', function (ev) {
+                    ev.preventDefault();
+                    submitInlineComposer();
+                });
+            }
+
+            composerSlot.querySelectorAll('[data-comp-action]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var cAct = btn.getAttribute('data-comp-action');
+                    if (cAct === 'show-cc-bcc') {
+                        c.showCcBcc = true;
+                        renderComposer(false);
+                        focusComposerTarget('cc');
+                    } else if (cAct === 'show-subject') {
+                        c.showSubject = true;
+                        renderComposer(false);
+                    } else if (cAct === 'toggle-quote-preview') {
+                        c.quotePreviewOpen = !c.quotePreviewOpen;
+                        renderComposer(false);
+                    } else if (cAct === 'pick-file' && fileInput) {
+                        fileInput.click();
+                    } else if (cAct === 'remove-att') {
+                        removeInlineAttachment(btn.getAttribute('data-file-id'));
+                    } else if (cAct === 'popout') {
+                        popoutInlineComposer();
+                    } else if (cAct === 'discard') {
+                        discardInlineComposer();
+                    }
+                });
+            });
+
+            // Render read-only quote preview iframe when expanded inside composer
+            if (c.quotePreviewOpen && c.quoteHtml) {
+                var qSlot = composerSlot.querySelector('.satek-cv-comp-quote-slot');
+                if (qSlot) {
+                    mountQuotePreviewIframe(qSlot, c.quoteHtml);
+                }
+            }
+
+            if (scrollIntoView) {
+                var compCard = composerSlot.querySelector('.satek-cv-composer');
+                if (compCard) {
+                    compCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            }
+        }
+
+        function mountQuotePreviewIframe(slot, rawQuoteHtml) {
+            slot.innerHTML = '';
+            var iframe = document.createElement('iframe');
+            iframe.className = 'satek-cv-frame satek-cv-quote-preview-frame';
+            iframe.setAttribute('sandbox', 'allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+            iframe.setAttribute('scrolling', 'no');
+            iframe.style.height = '44px';
+            iframe.srcdoc = buildIframeCss(dark, satekDark) + '<div class="message-htmlpart">' + sanitizeHtmlForSrcdoc(rawQuoteHtml) + '</div></body></html>';
+            iframe.addEventListener('load', function () {
+                try {
+                    var doc = iframe.contentDocument;
+                    if (doc && doc.body) {
+                        var h = Math.max(doc.body.scrollHeight || 0, doc.documentElement.scrollHeight || 0);
+                        iframe.style.height = Math.min(280, Math.max(44, h + 4)) + 'px';
+                    }
+                } catch (e) { /* ignore */ }
+            });
+            slot.appendChild(iframe);
+            composerPreviewIframe = iframe;
+        }
+
+        function uploadInlineFiles(fileList) {
+            var c = state.inlineComposer;
+            if (!c || !c.composeId || !data.endpoints.upload_attach) {
+                return;
+            }
+            c.uploading = true;
+            c.error = null;
+            renderComposer(false);
+
+            var token = activeRequestToken();
+            var chain = Promise.resolve();
+            Array.prototype.forEach.call(fileList, function (file) {
+                chain = chain.then(function () {
+                    var fd = new FormData();
+                    fd.append('_token', token);
+                    fd.append('_compose_id', c.composeId);
+                    fd.append('_file', file);
+                    return fetch(data.endpoints.upload_attach, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'X-Roundcube-Request': token },
+                        body: fd
+                    }).then(function (resp) {
+                        return resp.json().catch(function () { return null; }).then(function (json) {
+                            if (!resp.ok || !json || !json.ok || !json.attachment) {
+                                throw new Error((json && json.error) || getLabel('send_failed'));
+                            }
+                            c.attachments.push(json.attachment);
+                            c.hasUserUploadedFiles = true;
+                        });
+                    });
+                });
+            });
+
+            chain.then(function () {
+                c.uploading = false;
+                updateComposerDirty(c);
+                renderComposer(false);
+            }).catch(function (err) {
+                c.uploading = false;
+                c.error = (err && err.message) ? err.message : getLabel('send_failed');
+                renderComposer(false);
+            });
+        }
+
+        function removeInlineAttachment(fileId) {
+            var c = state.inlineComposer;
+            if (!c || !fileId) {
+                return;
+            }
+            c.attachments = c.attachments.filter(function (a) { return String(a.id) !== String(fileId); });
+            updateComposerDirty(c);
+            renderComposer(false);
+            postRoundcubeAction(data.endpoints.delete_attach, {
+                _compose_id: c.composeId,
+                _file_id: fileId
+            }).catch(function () {});
+        }
+
+        function popoutInlineComposer() {
+            var c = state.inlineComposer;
+            if (!c || !c.composeId || !data.endpoints.popout_compose) {
+                return;
+            }
+            postRoundcubeAction(data.endpoints.popout_compose, {
+                _compose_id: c.composeId,
+                _mode: c.mode,
+                _from: c.from || '',
+                _to: c.to || '',
+                _cc: c.cc || '',
+                _bcc: c.bcc || '',
+                _subject: c.subject || '',
+                _body: c.body || '',
+                _include_quote: c.includeQuote ? '1' : '0'
+            }).then(function (resp) {
+                return resp.json().catch(function () { return null; }).then(function (json) {
+                    return { ok: resp.ok, json: json };
+                });
+            }).then(function (res) {
+                if (!res.ok || !res.json || !res.json.ok) {
+                    c.error = (res.json && res.json.error) || getLabel('send_failed');
+                    renderComposer(false);
+                    return;
+                }
+                c.dirty = false;
+                var targetRc = getParentRc() || window.rcmail;
+                if (targetRc && typeof targetRc.open_compose_step === 'function') {
+                    targetRc.open_compose_step({ _id: c.composeId, _mbox: c.refMbox });
+                } else {
+                    window.open(res.json.popout_url, '_top');
+                }
+            }).catch(function () {
+                c.error = getLabel('send_failed');
+                renderComposer(false);
+            });
+        }
+
+        function discardInlineComposer() {
+            var c = state.inlineComposer;
+            if (!c) {
+                return;
+            }
+            if (c.dirty && !window.confirm(getLabel('discard_confirm'))) {
+                return;
+            }
+            var cid = c.composeId;
+            c.dirty = false;
+            state.inlineComposer = null;
+            renderThreadOnly();
+            renderComposer(false);
+            if (cid && data.endpoints.discard_reply) {
+                postRoundcubeAction(data.endpoints.discard_reply, { _compose_id: cid }).catch(function () {});
+            }
+        }
+
+        function submitInlineComposer() {
+            var c = state.inlineComposer;
+            if (!c || c.sending || c.uploading) {
+                return;
+            }
+            if (!c.to.trim() && !c.cc.trim() && !c.bcc.trim()) {
+                c.error = getLabel('recipient_required') || 'Recipient required';
+                c.errorField = 'to';
+                renderComposer(false);
+                focusComposerTarget('to');
+                return;
+            }
+
+            c.sending = true;
+            c.error = null;
+            c.errorField = null;
+            renderComposer(false);
+
+            postRoundcubeAction(data.endpoints.send_reply, {
+                _compose_id: c.composeId,
+                _mode: c.mode,
+                _from: c.from || '',
+                _to: c.to || '',
+                _cc: c.cc || '',
+                _bcc: c.bcc || '',
+                _subject: c.subject || '',
+                _body: c.body || '',
+                _include_quote: c.includeQuote ? '1' : '0'
+            }).then(function (resp) {
+                return resp.json().catch(function () { return null; }).then(function (json) {
+                    return { ok: resp.ok, json: json };
+                });
+            }).then(function (result) {
+                if (!result.ok || !result.json || !result.json.ok || !result.json.message) {
+                    c.sending = false;
+                    c.error = (result.json && result.json.error) || getLabel('send_failed');
+                    c.errorField = (result.json && result.json.field) || null;
+                    renderComposer(false);
+                    if (c.errorField === 'to') {
+                        focusComposerTarget('to');
+                    }
+                    return;
+                }
+
+                var payload = result.json;
+                var newMsg = payload.message;
+                var newBody = payload.body;
+
+                // Mark referenced card answered & collapse previous read cards for calm Gmail flow
+                var refMsg = findMsg(c.refMsgId);
+                if (refMsg) {
+                    if (c.mode === 'reply' || c.mode === 'reply-all') {
+                        refMsg.flags.answered = true;
+                        syncParentRowFlag(refMsg, 'replied', true);
+                    } else if (c.mode === 'forward') {
+                        syncParentRowFlag(refMsg, 'forwarded', true);
+                    }
+                }
+                state.messages.forEach(function (m) {
+                    if (m.flags && m.flags.seen) {
+                        m.is_expanded = false;
+                    }
+                });
+
+                newMsg.is_expanded = true;
+                newMsg.body_loaded = true;
+                if (newBody) {
+                    state.bodies[newMsg.id] = newBody;
+                }
+                state.messages.push(newMsg);
+                data.total_count = (data.total_count || state.messages.length - 1) + 1;
+
+                c.dirty = false;
+                state.inlineComposer = null;
+
+                renderThreadOnly();
+                renderComposer(false);
+                showToast(getLabel('sent_success'), false);
+
+                var newCard = messagesWrap.querySelector('.satek-cv-card[data-id="' + cssEsc(newMsg.id) + '"]');
+                if (newCard) {
+                    newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+
+                // Refresh Sent list cleanly if user happens to be viewing Sent folder
+                var prc = getParentRc();
+                if (prc && prc.env && payload.sent_mbox && prc.env.mailbox === payload.sent_mbox && typeof prc.http_get === 'function') {
+                    prc.http_get('check-recent', { _mbox: payload.sent_mbox });
+                }
+            }).catch(function () {
+                c.sending = false;
+                c.error = getLabel('send_failed');
+                renderComposer(false);
+            });
+        }
+
         function openComposeForMsg(msg, mode) {
             var targetRc = getParentRc() || window.rcmail;
             var params = { _mbox: msg.mbox };
@@ -999,7 +1728,7 @@
                 fetchMessageBody(id, act === 'allow-remote');
             } else if (act === 'reply' || act === 'reply-all' || act === 'forward') {
                 state.activeMenuId = null;
-                openComposeForMsg(msg, act);
+                openInlineComposer(msg, act);
             } else if (act === 'edit-draft') {
                 state.activeMenuId = null;
                 openComposeForMsg(msg, 'draft');
@@ -1042,7 +1771,11 @@
                 return;
             }
             dark = nextDark;
-            openIframes.forEach(function (entry) {
+            var allFrames = openIframes.slice();
+            if (composerPreviewIframe) {
+                allFrames.push({ iframe: composerPreviewIframe });
+            }
+            allFrames.forEach(function (entry) {
                 try {
                     var doc = entry.iframe.contentDocument;
                     var styleEl = doc && doc.querySelector('head > style');
@@ -1056,6 +1789,13 @@
                 } catch (err) { /* ignore */ }
             });
         };
+
+        window.addEventListener('beforeunload', function (e) {
+            if (state.inlineComposer && state.inlineComposer.dirty) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        });
 
         if (typeof MutationObserver === 'function') {
             new MutationObserver(syncThemeToIframes).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
