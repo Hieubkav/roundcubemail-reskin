@@ -10567,7 +10567,7 @@ body.satek-conv-active .satek-cv-action-pill.is-primary:hover {
 }
 body.satek-conv-active .satek-cv-composer {
   margin-top: 14px;
-  margin-left: 50px;
+  margin-left: 56px;
   border: 1px solid #e6ebee;
   border-radius: 12px;
   background-color: #ffffff;
@@ -10734,7 +10734,7 @@ body.satek-conv-active .satek-cv-comp-textarea {
   field-sizing: content;
   border: 0;
   outline: none;
-  resize: vertical;
+  resize: none;
   background: transparent;
   color: #1f2933;
   font: inherit;

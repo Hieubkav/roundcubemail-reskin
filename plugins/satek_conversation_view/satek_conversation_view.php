@@ -198,6 +198,8 @@ class satek_conversation_view extends rcube_plugin
                     'include_quote_label' => $this->gettext('include_quote_label'),
                     'sent_success' => $this->gettext('sent_success'),
                     'send_failed' => $this->gettext('send_failed'),
+                    'send_session_expired' => $this->gettext('send_session_expired'),
+                    'recipient_required' => $this->gettext('recipient_required'),
                     'discard_confirm' => $this->gettext('discard_confirm'),
                     'switch_composer_confirm' => $this->gettext('switch_composer_confirm'),
                 ],
@@ -250,8 +252,10 @@ class satek_conversation_view extends rcube_plugin
             $this->send_json(['ok' => false, 'error' => 'invalid_params'], 400);
         }
 
-        $renderer = new SatekConversationMessageRenderer($this->rc);
-        $result = $renderer->render($mbox, $uid, $safe);
+        $result = $this->with_html_output(function () use ($mbox, $uid, $safe) {
+            $renderer = new SatekConversationMessageRenderer($this->rc);
+            return $renderer->render($mbox, $uid, $safe);
+        });
 
         if (empty($result['ok'])) {
             $this->send_json($result, 404);
@@ -275,8 +279,10 @@ class satek_conversation_view extends rcube_plugin
             ?: rcube_utils::get_input_string('_mode', rcube_utils::INPUT_GET)
             ?: 'reply';
 
-        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
-        $res = $mailer->initSession($mbox, $uid, $mode);
+        $res = $this->with_html_output(function () use ($mbox, $uid, $mode) {
+            $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+            return $mailer->initSession($mbox, $uid, $mode);
+        });
         $this->send_json($res, !empty($res['ok']) ? 200 : 400);
     }
 
@@ -288,8 +294,7 @@ class satek_conversation_view extends rcube_plugin
         $this->require_active_plugin();
 
         $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
-        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
-        $res = $mailer->sendMessage($composeId, [
+        $input = [
             'mode' => rcube_utils::get_input_string('_mode', rcube_utils::INPUT_POST),
             'from' => rcube_utils::get_input_string('_from', rcube_utils::INPUT_POST, true),
             'to' => rcube_utils::get_input_string('_to', rcube_utils::INPUT_POST, true),
@@ -298,7 +303,11 @@ class satek_conversation_view extends rcube_plugin
             'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
             'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
             'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
-        ]);
+        ];
+        $res = $this->with_html_output(function () use ($composeId, $input) {
+            $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+            return $mailer->sendMessage($composeId, $input);
+        });
 
         $status = !empty($res['ok']) ? 200 : (int) ($res['status'] ?? 422);
         $this->send_json($res, $status);
@@ -312,8 +321,7 @@ class satek_conversation_view extends rcube_plugin
         $this->require_active_plugin();
 
         $composeId = rcube_utils::get_input_string('_compose_id', rcube_utils::INPUT_POST);
-        $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
-        $res = $mailer->preparePopout($composeId, [
+        $input = [
             'mode' => rcube_utils::get_input_string('_mode', rcube_utils::INPUT_POST),
             'from' => rcube_utils::get_input_string('_from', rcube_utils::INPUT_POST, true),
             'to' => rcube_utils::get_input_string('_to', rcube_utils::INPUT_POST, true),
@@ -322,7 +330,11 @@ class satek_conversation_view extends rcube_plugin
             'subject' => rcube_utils::get_input_string('_subject', rcube_utils::INPUT_POST, true),
             'body' => rcube_utils::get_input_string('_body', rcube_utils::INPUT_POST, true),
             'include_quote' => rcube_utils::get_input_string('_include_quote', rcube_utils::INPUT_POST) === '1',
-        ]);
+        ];
+        $res = $this->with_html_output(function () use ($composeId, $input) {
+            $mailer = new SatekConversationInlineMailer($this->rc, [$this, 'gettext']);
+            return $mailer->preparePopout($composeId, $input);
+        });
 
         $this->send_json($res, !empty($res['ok']) ? 200 : 410);
     }
@@ -379,6 +391,27 @@ class satek_conversation_view extends rcube_plugin
         }
         if (!$this->is_enabled()) {
             $this->send_json(['ok' => false, 'error' => 'disabled'], 403);
+        }
+    }
+
+    /**
+     * Roundcube AJAX requests initialize rcmail_output_json (which lacks asset_url() needed by wash_html).
+     * Temporarily swap in rcmail_output_html while washing/rendering email HTML, then restore cleanly.
+     */
+    private function with_html_output(callable $fn)
+    {
+        $origOutput = $this->rc->output;
+        $swapped = false;
+        if (!$origOutput || !method_exists($origOutput, 'asset_url')) {
+            $this->rc->output = new rcmail_output_html();
+            $swapped = true;
+        }
+        try {
+            return $fn();
+        } finally {
+            if ($swapped) {
+                $this->rc->output = $origOutput;
+            }
         }
     }
 

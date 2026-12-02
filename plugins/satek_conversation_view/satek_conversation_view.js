@@ -389,13 +389,16 @@
                         }
                     }
 
+                    var lastSyncedH = 0;
                     var syncHeight = function () {
                         if (!doc.documentElement || !doc.body) {
                             return;
                         }
                         var h = Math.max(doc.body.scrollHeight || 0, doc.documentElement.scrollHeight || 0);
-                        if (h > 0) {
-                            iframe.style.height = (h + 4) + 'px';
+                        var targetH = h + 4;
+                        if (h > 0 && Math.abs(targetH - lastSyncedH) > 1) {
+                            lastSyncedH = targetH;
+                            iframe.style.height = targetH + 'px';
                         }
                     };
 
@@ -409,12 +412,12 @@
                         imgs[g].addEventListener('error', syncHeight);
                     }
                     if (typeof ResizeObserver === 'function') {
-                        var rafId = 0;
+                        var resizeTimer = null;
                         new ResizeObserver(function () {
-                            if (rafId) {
-                                cancelAnimationFrame(rafId);
+                            if (resizeTimer) {
+                                clearTimeout(resizeTimer);
                             }
-                            rafId = requestAnimationFrame(syncHeight);
+                            resizeTimer = setTimeout(syncHeight, 16);
                         }).observe(doc.body);
                     }
                     syncHeight();
@@ -1142,6 +1145,32 @@
                 if (scrollIntoView && composerSlot.firstElementChild) {
                     composerSlot.firstElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                 }
+                return;
+            }
+
+            if (!c.composeId) {
+                composerSlot.innerHTML = '<section class="satek-cv-composer is-loading">'
+                    + '<div class="satek-cv-comp-error" role="alert">' + escapeHtml(c.error || getLabel('send_failed')) + '</div>'
+                    + '<div class="satek-cv-comp-footer">'
+                    + '<div class="satek-cv-comp-footer-left">'
+                    + '<button type="button" class="satek-cv-comp-send" data-comp-action="retry-init">' + escapeHtml(getLabel('retry')) + '</button>'
+                    + '</div>'
+                    + '<button type="button" class="satek-cv-comp-tool satek-cv-comp-discard" data-comp-action="discard" title="' + escapeHtml(getLabel('discard_btn')) + '" aria-label="' + escapeHtml(getLabel('discard_btn')) + '"></button>'
+                    + '</div></section>';
+                composerSlot.querySelectorAll('[data-comp-action]').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var act = btn.getAttribute('data-comp-action');
+                        if (act === 'discard') {
+                            discardInlineComposer();
+                        } else if (act === 'retry-init') {
+                            var targetMsg = findMsg(c.refMsgId);
+                            state.inlineComposer = null;
+                            if (targetMsg) {
+                                openInlineComposer(targetMsg, c.mode);
+                            }
+                        }
+                    });
+                });
                 return;
             }
 
