@@ -3,6 +3,7 @@
 require_once __DIR__ . '/lib/ConversationResolver.php';
 require_once __DIR__ . '/lib/MessageRenderer.php';
 require_once __DIR__ . '/lib/InlineMailer.php';
+require_once __DIR__ . '/lib/ThreadingLock.php';
 
 /**
  * Gmail-Grade Cross-Folder Conversation View for Satek Webmail.
@@ -30,6 +31,11 @@ class satek_conversation_view extends rcube_plugin
         $this->rc = rcmail::get_instance();
         $this->add_texts('localization/', false);
 
+        // Single-owner invariant: enforce threaded grouping across config, prefs, and requests
+        $this->add_hook('config_get', [$this, 'on_config_get']);
+        $this->add_hook('preferences_update', [$this, 'on_preferences_update']);
+        $this->add_hook('ready', [$this, 'on_ready']);
+
         if ($this->rc->task === 'mail') {
             $this->add_hook('storage_init', [$this, 'on_storage_init']);
             $this->add_hook('messages_list', [$this, 'on_messages_list']);
@@ -45,6 +51,10 @@ class satek_conversation_view extends rcube_plugin
             $this->register_action('plugin.satek_conv_attach_del', [$this, 'action_delete_attachment']);
             $this->register_action('plugin.satek_conv_discard', [$this, 'action_discard_reply']);
         } elseif ($this->rc->task === 'settings') {
+            $this->add_hook('folder_form', [$this, 'on_folder_form']);
+            $this->add_hook('folder_create', [$this, 'on_folder_save']);
+            $this->add_hook('folder_update', [$this, 'on_folder_save']);
+
             $dontOverride = (array) $this->rc->config->get('dont_override', []);
             if (!in_array(self::PREF_KEY, $dontOverride, true)) {
                 $this->add_hook('preferences_list', [$this, 'on_preferences_list']);
@@ -513,6 +523,71 @@ class satek_conversation_view extends rcube_plugin
         if (($args['section'] ?? '') === 'mailview') {
             $args['prefs'][self::PREF_KEY] = !empty($_POST['_' . self::PREF_KEY]);
         }
+
+        return $args;
+    }
+
+    /**
+     * Lock default_list_mode and neutralize any legacy false values in message_threading.
+     */
+    public function on_config_get($args)
+    {
+        if (isset($args['name'])) {
+            $args['result'] = SatekThreadingLock::filterConfigGet((string) $args['name'], $args['result'] ?? null);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Prevent persisting message_threading=false through any Roundcube preference writer.
+     */
+    public function on_preferences_update($args)
+    {
+        if (isset($args['prefs']) && is_array($args['prefs'])) {
+            $args['prefs'] = SatekThreadingLock::sanitizePrefsForSave($args['prefs']);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Enforce threaded mode before mail/index::init_env() or settings/folder_save executes.
+     */
+    public function on_ready($args)
+    {
+        $isSettings = (($args['task'] ?? $this->rc->task) === 'settings');
+        SatekThreadingLock::enforceRequestInputs($_GET, $_POST, $_REQUEST, $isSettings);
+        $this->rc->config->set('default_list_mode', 'threads', true);
+        $curThreading = $this->rc->config->get('message_threading', []);
+        if (is_array($curThreading)) {
+            $this->rc->config->set('message_threading', SatekThreadingLock::normalizeThreadingMap($curThreading), true);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Remove Display mode (list vs threads) control from Settings -> Folders edit form.
+     */
+    public function on_folder_form($args)
+    {
+        if (isset($args['form']['props']['fieldsets']['settings']['content']['viewmode'])) {
+            unset($args['form']['props']['fieldsets']['settings']['content']['viewmode']);
+        }
+
+        return $args;
+    }
+
+    /**
+     * Keep folder creation/update locked to threaded mode even if _viewmode is submitted.
+     */
+    public function on_folder_save($args)
+    {
+        if (isset($args['record']['settings']) && is_array($args['record']['settings'])) {
+            $args['record']['settings']['view_mode'] = 1;
+        }
+        SatekThreadingLock::enforceRequestInputs($_GET, $_POST, $_REQUEST, true);
 
         return $args;
     }

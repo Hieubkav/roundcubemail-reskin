@@ -942,6 +942,14 @@ body .ui-dialog.ui-front {
     z-index: 1060 !important;
 }
 
+// Keep Message List Options simplified: hide "Display mode" row (threaded view locked)
+#listoptions-menu .sogo-hidden-listmode,
+.ui-dialog-content .sogo-hidden-listmode,
+#listoptions-menu .form-group:has(#listoptions-threads, #listoptions-threads-clone),
+.ui-dialog-content .form-group:has(#listoptions-threads, #listoptions-threads-clone) {
+    display: none !important;
+}
+
 @media screen and (min-width: 1201px) {
     #layout > div > .header > a.back-sidebar-button,
     #layout > div > .header > a.back-list-button,

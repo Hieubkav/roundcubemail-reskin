@@ -24,6 +24,42 @@
             return (6 + (depth - 1) * 12) + 'px';
         };
 
+        // Always hide Display mode ("Danh sach / Chu de thu") and keep threading locked to 1
+        function lockListOptionsMode() {
+            var modeSel = document.querySelector('#listoptions-menu #listoptions-threads, #listoptions-menu select[name="mode"]');
+            if (modeSel) {
+                modeSel.value = 'threads';
+                var row = modeSel.closest ? modeSel.closest('.form-group, .row') : null;
+                if (row) {
+                    row.classList.add('sogo-hidden-listmode');
+                }
+            }
+        }
+        lockListOptionsMode();
+
+        if (typeof rc.set_list_options === 'function' && !rc._sogoLockThreadOpt) {
+            rc._sogoLockThreadOpt = true;
+            var origSetListOptions = rc.set_list_options;
+            rc.set_list_options = function (cols, sort_col, sort_order, threads, layout) {
+                var lockedThreads = (rc.env && rc.env.threads === false) ? threads : 1;
+                return origSetListOptions.call(this, cols, sort_col, sort_order, lockedThreads, layout);
+            };
+        }
+
+        if (window.jQuery && !document.documentElement.dataset.sogoListOptHooked) {
+            document.documentElement.dataset.sogoListOptHooked = '1';
+            window.jQuery(document).on('dialogopen', '.ui-dialog', function () {
+                var modeSel = this.querySelector('select[name="mode"], #listoptions-threads-clone, #listoptions-threads');
+                if (modeSel) {
+                    modeSel.value = 'threads';
+                    var row = modeSel.closest ? modeSel.closest('.form-group, .row') : null;
+                    if (row) {
+                        row.classList.add('sogo-hidden-listmode');
+                    }
+                }
+            });
+        }
+
         var syncPending = false;
         function syncThreadMetadata() {
             syncPending = false;

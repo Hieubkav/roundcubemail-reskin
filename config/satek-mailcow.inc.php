@@ -51,3 +51,14 @@ $config['available_fonts'] = [
     'Be Vietnam Pro' => '"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif',
 ] + $satekDefaultFonts;
 $config['default_font'] = 'Be Vietnam Pro';
+
+// Enforce Gmail-style threaded grouping globally across all folders & ignore stale "list" user prefs
+$config['default_list_mode'] = 'threads';
+if (!isset($config['dont_override']) || !is_array($config['dont_override'])) {
+    $config['dont_override'] = [];
+}
+foreach (['default_list_mode', 'message_threading'] as $satekLockedPref) {
+    if (!in_array($satekLockedPref, $config['dont_override'], true)) {
+        $config['dont_override'][] = $satekLockedPref;
+    }
+}
